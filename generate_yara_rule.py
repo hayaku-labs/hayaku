@@ -55,7 +55,14 @@ def main(input_directory, output_directory, git_revision):
                 pass
             else:
                 # split the content, add to a set, ignore small (== slow) tokens
-                content.update(filter(lambda x: len(x) > 1, rule.content.split()))
+                simplistic = True
+                if simplistic:
+                    content_split = filter(lambda x: len(x) > 1, rule.content.split())
+                    content.update(content_split)
+                else:
+                    content_split = rule.content.split()
+                    for i in range(0, len(content_split)-1):
+                        content.add(" ".join(content_split[i:i+2]))
 
             if content:
                 # first clean up the rule name: no strange characters
