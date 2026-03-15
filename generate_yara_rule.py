@@ -55,8 +55,8 @@ def main(input_directory, output_directory, git_revision):
             if '{{' in rule.content:
                 pass
             else:
-                # split the content, add to a set
-                content.update(rule.content.split())
+                # split the content, add to a set, ignore small (== slow) tokens
+                content.update(filter(lambda x: len(x) > 1, rule.content.split()))
 
             if content:
                 # first clean up the rule name: no strange characters
