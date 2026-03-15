@@ -19,10 +19,21 @@ job in a CI/CD system (for example).
 
 YARA is a rule engine used in malware detection.
 
-# Shortcomings
+# Shortcomings and remedies
 
 The approach used in this tool has a few shortcomings, that are better
 addressed by ScanCode Toolkit, for example variants of licenses where parts of
 the license have been changed that make the meaning of the license very
 different (as an example, instead of "you are allowed" writing "you are not
 allowed").
+
+## Ignoring the order of tokens
+
+YARA ignores the order in which tokens appear. Currently the rule text is split
+and each word is searched separately. This can lead to mismatches or different
+matches than what ScanCode Toolkit produces.
+
+This can be remedied by not ignoring the word order, for example by doing a
+different tokenization and not splitting on every whitespace characters, but
+every second or third word. This might require some extra pre-processing of
+files before matching.
