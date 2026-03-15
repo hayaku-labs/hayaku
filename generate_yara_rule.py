@@ -67,7 +67,6 @@ def main(input_directory, output_directory, git_revision):
                 with open(output_directory / pathlib.Path(f).with_suffix('.yara'), 'w') as yara_file:
                     # first the rule name, with a tag
                     yara_file.write(f'rule {rule_name}: license\n')
-                    print(rule.metadata)
 
                     # then create the metadata section
                     yara_file.write("{")
@@ -98,7 +97,6 @@ def main(input_directory, output_directory, git_revision):
                         yara_file.write('\n    condition:\n')
                         yara_file.write(f"        all of ($string*)\n")
                     yara_file.write("}")
-                    break
 
 if __name__ == "__main__":
     main()
