@@ -59,9 +59,13 @@ def main(input_directory, output_directory, git_revision):
                 content.update(rule.content.split())
 
             if content:
+                # first clean up the rule name: no strange characters
+                # and don't start the rule name with an integer, so always
+                # start it with an underscore
                 rule_name = pathlib.Path(f).stem.replace('-', '_')
-                rule_name = rule_name.replace('.', '_')
-                strings = sorted(content)
+                rule_name = rule_name.replace('+', '_plus_')
+                rule_name = rule_name.replace('.', '__')
+                rule_name = "_" + rule_name
 
                 # write the YARA rule file
                 with open(output_directory / pathlib.Path(f).with_suffix('.yara'), 'w') as yara_file:
@@ -73,15 +77,15 @@ def main(input_directory, output_directory, git_revision):
                     counter = 1
 
                     yara_file.write('\n    meta:\n')
-                    if 'notes' in rule.metadata:
-                        yara_file.write(f'        description = "{rule.metadata['notes']}"\n')
                     yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
                     yara_file.write(f'        git = "{git_revision}"\n')
                     yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
 
                     # then the strings from the content
-                    yara_file.write('\n    strings:\n\n')
                     counter = 1
+                    yara_file.write('\n    strings:\n\n')
+
+                    strings = sorted(content)
                     for s in strings:
                         try:
                             s_translated = s.translate(ESCAPE)
