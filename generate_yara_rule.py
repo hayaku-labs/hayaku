@@ -73,7 +73,8 @@ def main(input_directory, output_directory, git_revision):
                     counter = 1
 
                     yara_file.write('\n    meta:\n')
-                    yara_file.write(f'        description = "{rule.metadata['notes']}"\n')
+                    if 'notes' in rule.metadata:
+                        yara_file.write(f'        description = "{rule.metadata['notes']}"\n')
                     yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
                     yara_file.write(f'        git = "{git_revision}"\n')
                     yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
