@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+
+# Copyright 2026 - Armijn Hemel
+# Licensed under the terms of the Apache 2.0 license
+# SPDX-License-Identifier: Apache-2.0
+
+import pathlib
+import sys
+
+import click
+import frontmatter
+
+# YARA escape sequences
+ESCAPE = str.maketrans({'"': '\\"',
+                        '\\': '\\\\',
+                        '\t': '\\t',
+                        '\n': '\\n'})
+
+
+@click.command(short_help='process ScanCode license rules and output YARA rules')
+@click.option('--input-directory', '-i', required=True, help='ScanCode Toolkit rule directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--output-directory', '-o', required=True, help='output directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit rules Git revision')
+def main(input_directory, output_directory, git_revision):
+    # should be a real directory
+    if not input_directory.is_dir():
+        print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    if not output_directory.is_dir():
+        print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    # walk the input directory to look for RULE files
+    for directory, subdirectories, files in input_directory.walk():
+        for f in files:
+            if (directory / f).suffix != '.RULE':
+                continue
+
+            # parse the YAML frontmatter and extract the content
+            with open(directory / f, 'r') as rule_file:
+                rule = frontmatter.load(rule_file)
+                #print(rule.content)
+
+            # TODO: skip false positives for now, leave these for ScanCode
+            if 'is_false_positive' in rule:
+                if rule['is_false_positive']:
+                    continue
+
+            # check if there are "required phrases" in the content
+            required_phrases = set()
+            content = set()
+            if '{{' in rule.content:
+                pass
+            else:
+                # split the content, add to a set
+                content.update(rule.content.split())
+
+            if content:
+                rule_name = pathlib.Path(f).stem.replace('-', '_')
+                rule_name = rule_name.replace('.', '_')
+                strings = sorted(content)
+
+                # write the YARA rule file
+                with open(output_directory / pathlib.Path(f).with_suffix('.yara'), 'w') as yara_file:
+                    # first the rule name, with a tag
+                    yara_file.write(f'rule {rule_name}: license\n')
+                    print(rule.metadata)
+
+                    # then create the metadata section
+                    yara_file.write("{")
+                    counter = 1
+
+                    yara_file.write('\n    meta:\n')
+                    yara_file.write(f'        description = "{rule.metadata['notes']}"\n')
+                    yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
+                    yara_file.write(f'        git = "{git_revision}"\n')
+                    yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
+
+                    # then the strings from the content
+                    yara_file.write('\n    strings:\n\n')
+                    counter = 1
+                    for s in strings:
+                        try:
+                            s_translated = s.translate(ESCAPE)
+                            yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
+                            counter += 1
+                        except Exception as e:
+                            print(e)
+                            pass
+
+                    # finally the conditions
+                    if required_phrases:
+                        pass
+                    else:
+                        yara_file.write('\n    condition:\n')
+                        yara_file.write(f"        all of ($string*)\n")
+                    yara_file.write("}")
+                    break
+
+if __name__ == "__main__":
+    main()
