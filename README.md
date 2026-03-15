@@ -37,3 +37,11 @@ This can be remedied by not ignoring the word order, for example by doing a
 different tokenization and not splitting on every whitespace characters, but
 every second or third word. This might require some extra pre-processing of
 files before matching.
+
+Pre-processing could include:
+
+* removing line endings and squashing extra whitespace before matching
+* extracting comments from source code files (might require some light parsing
+  for different programming languages) and only matching on the comments
+
+or a combination of these things.
