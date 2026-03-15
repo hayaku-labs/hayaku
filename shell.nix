@@ -14,5 +14,6 @@ in
 pkgs.mkShell {
   buildInputs = with pkgs; [
     my-python
+    yara
   ];
 }
