@@ -42,7 +42,6 @@ def main(input_directory, output_directory, git_revision):
             # parse the YAML frontmatter and extract the content
             with open(directory / f, 'r') as rule_file:
                 rule = frontmatter.load(rule_file)
-                #print(rule.content)
 
             # TODO: skip false positives for now, leave these for ScanCode
             if 'is_false_positive' in rule:
