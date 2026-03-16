@@ -106,10 +106,11 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                     yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
 
                     # then the strings from the content
-                    counter = 1
                     yara_file.write('\n    strings:\n\n')
 
+                    counter = 1
                     strings = sorted(required_phrases)
+
                     for s in required_phrases:
                         try:
                             s_translated = s.translate(ESCAPE)
@@ -119,7 +120,9 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                             print(e)
                             pass
 
+                    counter = 1
                     strings = sorted(content)
+
                     for s in strings:
                         try:
                             s_translated = s.translate(ESCAPE)
