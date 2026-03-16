@@ -19,6 +19,20 @@ job in a CI/CD system (for example).
 
 YARA is a rule engine used in malware detection.
 
+# Running the tool
+
+To run the tool a Git checkout of ScanCode Toolkit is needed. The reason the
+Git checkout is needed is to determine the Git commit hash of the top level
+directory, as this will be stored in every rule, so it is easy to see from
+which version of the ScanCode Toolkit rules were used to create the YARA rules.
+
+Furthermore, a few Python dependencies need to be installed:
+
+1. `click`
+1. `python-frontmatter`
+
+as well as `yarac` (the YARA compiler), although this is optional.
+
 # Shortcomings and remedies
 
 The approach used in this tool has a few shortcomings, that are better
