@@ -53,24 +53,31 @@ def main(input_directory, output_directory, git_revision, sequence_length):
             # check if there are "required phrases" in the content
             required_phrases = set()
             content = set()
-            if '{{' in rule.content:
-                pass
+            if '{{' in rule.content and '}}' in rule.content:
+                content_split = rule.content.split('{{')
+                for c in content_split:
+                    if '}}' in c:
+                        required_phrases.add(c.split('}}')[0])
+                rule_content = rule.content.replace('{{', '')
+                rule_content = rule_content.replace('}}', '')
             else:
-                if sequence_length == 1:
-                    # split the content, add to a set, ignore small (== slow) tokens
-                    content_split = filter(lambda x: len(x) > 1, rule.content.split())
-                    content.update(content_split)
-                else:
-                    # split the content and use a sliding window so there is always
-                    # some overlap between the strings being added.
-                    content_split = rule.content.split()
-                    window = 0
-                    while True:
-                        content.add(" ".join(content_split[window:window+sequence_length]))
-                        window += sequence_length
-                        if window >= len(content_split):
-                            break
-                        window -= 1
+                rule_content = rule.content
+
+            if sequence_length == 1:
+                # split the content, add to a set, ignore small (== slow) tokens
+                content_split = filter(lambda x: len(x) > 1, rule_content.split())
+                content.update(content_split)
+            else:
+                # split the content and use a sliding window so there is always
+                # some overlap between the strings being added.
+                content_split = rule_content.split()
+                window = 0
+                while True:
+                    content.add(" ".join(content_split[window:window+sequence_length]))
+                    window += sequence_length
+                    if window >= len(content_split):
+                        break
+                    window -= 1
 
             if content:
                 # first clean up the rule name: no strange characters
@@ -99,6 +106,16 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                     counter = 1
                     yara_file.write('\n    strings:\n\n')
 
+                    strings = sorted(required_phrases)
+                    for s in required_phrases:
+                        try:
+                            s_translated = s.translate(ESCAPE)
+                            yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
+                            counter += 1
+                        except Exception as e:
+                            print(e)
+                            pass
+
                     strings = sorted(content)
                     for s in strings:
                         try:
@@ -110,10 +127,10 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                             pass
 
                     # finally the conditions
+                    yara_file.write('\n    condition:\n')
                     if required_phrases:
-                        pass
+                        yara_file.write(f"        all of ($required*) and all of ($string*)\n")
                     else:
-                        yara_file.write('\n    condition:\n')
                         yara_file.write(f"        all of ($string*)\n")
                     yara_file.write("}")
 
