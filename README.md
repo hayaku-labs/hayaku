@@ -34,13 +34,13 @@ Furthermore, a few Python dependencies need to be installed:
 as well as `yarac` (the YARA compiler), although this is entirely optional.
 
 ```
-$ python generate_yara_rule.py -i /path/to/rules/ -o /path/to/output -g <git-hash> -s <token sequence length>
+$ python generate_yara_rule.py -i /path/to/licensedcode/data/ -o /path/to/output -g <git-hash> -s <token sequence length>
 ```
 
 for example:
 
 ```
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/rules/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7
 ```
 
 This creates a set of license files from the ScanCode Toolkit rule files. The

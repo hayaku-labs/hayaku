@@ -18,7 +18,8 @@ ESCAPE = str.maketrans({'"': '\\"',
 
 
 @click.command(short_help='process ScanCode license rules and output YARA rules')
-@click.option('--input-directory', '-i', required=True, help='ScanCode Toolkit rule directory',
+@click.option('--input-directory', '-i', required=True,
+              help='ScanCode Toolkit license data directory',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--output-directory', '-o', required=True, help='output directory',
               type=click.Path(exists=True, path_type=pathlib.Path))
@@ -38,8 +39,15 @@ def main(input_directory, output_directory, git_revision, sequence_length):
     # use abbreviated Git hash
     git_revision = git_revision[:10]
 
-    # walk the input directory to look for RULE files
-    for directory, _, files in input_directory.walk():
+    # check if a directory 'rules' exists and is a directory
+    rule_directory = input_directory / 'rules'
+    if not rule_directory.is_dir():
+        print(f"{rule_directory} is not a directory or does not exist, exiting.",
+              file=sys.stderr)
+        sys.exit(1)
+
+    # walk the rules directory to look for RULE files
+    for directory, _, files in rule_directory.walk():
         for f in files:
             if (directory / f).suffix != '.RULE':
                 continue
