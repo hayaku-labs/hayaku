@@ -39,7 +39,7 @@ def main(input_directory, output_directory, git_revision, sequence_length):
     git_revision = git_revision[:10]
 
     # walk the input directory to look for RULE files
-    for directory, subdirectories, files in input_directory.walk():
+    for directory, _, files in input_directory.walk():
         for f in files:
             if (directory / f).suffix != '.RULE':
                 continue
@@ -139,15 +139,14 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                             yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
                             counter += 1
                         except Exception as e:
-                            print(e)
-                            pass
+                            print(e, file=sys.stderr)
 
                     # finally the conditions
                     yara_file.write('\n    condition:\n')
                     if required_phrases:
-                        yara_file.write(f"        all of ($required*) and all of ($string*)\n")
+                        yara_file.write("        all of ($required*) and all of ($string*)\n")
                     else:
-                        yara_file.write(f"        all of ($string*)\n")
+                        yara_file.write("        all of ($string*)\n")
                     yara_file.write("}")
 
 if __name__ == "__main__":
