@@ -22,7 +22,7 @@ ESCAPE = str.maketrans({'"': '\\"',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--output-directory', '-o', required=True, help='output directory',
               type=click.Path(exists=True, path_type=pathlib.Path))
-@click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit rules Git revision')
+@click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
 def main(input_directory, output_directory, git_revision):
     # should be a real directory
     if not input_directory.is_dir():
