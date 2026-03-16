@@ -91,6 +91,9 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                 rule_name = rule_name.replace('.', '__')
                 rule_name = "_" + rule_name
 
+                if len(rule_name) > 128:
+                    rule_name = rule_name[:128]
+
                 # write the YARA rule file
                 with open(output_directory / pathlib.Path(f).with_suffix('.yara'), 'w') as yara_file:
                     # first the rule name, with a tag
