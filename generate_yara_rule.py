@@ -55,18 +55,23 @@ def main(input_directory, output_directory, git_revision, sequence_length):
 
             # check if there are "required phrases" in the content
             required_phrases = set()
-            content = set()
             if '{{' in rule.content and '}}' in rule.content:
                 content_split = rule.content.split('{{')
                 for c in content_split:
                     if '}}' in c:
                         required_phrases.add(c.split('}}')[0])
+
+                # remove the "required phrases" indicators from the content
                 rule_content = rule.content.replace('{{', '')
                 rule_content = rule_content.replace('}}', '')
             else:
                 rule_content = rule.content
 
+            # store the token sequences
+            content = set()
+
             if sequence_length == 0:
+                # do not split the content. Do not use.
                 content.add(rule_content)
             elif sequence_length == 1:
                 # split the content, add to a set, ignore small (== slow) tokens
