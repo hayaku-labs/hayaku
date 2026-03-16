@@ -83,7 +83,7 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                 # first clean up the rule name: no strange characters
                 # and don't start the rule name with an integer, so always
                 # start it with an underscore
-                rule_name = pathlib.Path(f).stem.replace('-', '_')
+                rule_name = pathlib.Path(f).stem.replace('-', '__')
                 rule_name = rule_name.replace('+', '_plus_')
                 rule_name = rule_name.replace('.', '__')
                 rule_name = "_" + rule_name
