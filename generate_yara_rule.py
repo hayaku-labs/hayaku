@@ -66,7 +66,9 @@ def main(input_directory, output_directory, git_revision, sequence_length):
             else:
                 rule_content = rule.content
 
-            if sequence_length == 1:
+            if sequence_length == 0:
+                content.add(rule_content)
+            elif sequence_length == 1:
                 # split the content, add to a set, ignore small (== slow) tokens
                 content_split = filter(lambda x: len(x) > 1, rule_content.split())
                 content.update(content_split)
