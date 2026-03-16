@@ -8,6 +8,7 @@ let
   my-python = pkgs.python3.withPackages (p: with p; [
     click
     python-frontmatter
+    yara-python
   ]);
     
 in
