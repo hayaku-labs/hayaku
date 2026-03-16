@@ -35,6 +35,9 @@ def main(input_directory, output_directory, git_revision, sequence_length):
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
+    # use abbreviated Git hash
+    git_revision = git_revision[:10]
+
     # walk the input directory to look for RULE files
     for directory, subdirectories, files in input_directory.walk():
         for f in files:
