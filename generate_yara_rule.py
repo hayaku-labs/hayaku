@@ -23,7 +23,9 @@ ESCAPE = str.maketrans({'"': '\\"',
 @click.option('--output-directory', '-o', required=True, help='output directory',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
-def main(input_directory, output_directory, git_revision):
+@click.option('--sequence-length', '-s', type=click.IntRange(min=0),
+              help='ScanCode Toolkit Git revision')
+def main(input_directory, output_directory, git_revision, sequence_length):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -54,15 +56,21 @@ def main(input_directory, output_directory, git_revision):
             if '{{' in rule.content:
                 pass
             else:
-                # split the content, add to a set, ignore small (== slow) tokens
-                simplistic = True
-                if simplistic:
+                if sequence_length == 1:
+                    # split the content, add to a set, ignore small (== slow) tokens
                     content_split = filter(lambda x: len(x) > 1, rule.content.split())
                     content.update(content_split)
                 else:
+                    # split the content and use a sliding window so there is always
+                    # some overlap between the strings being added.
                     content_split = rule.content.split()
-                    for i in range(0, len(content_split)-1):
-                        content.add(" ".join(content_split[i:i+2]))
+                    window = 0
+                    while True:
+                        content.add(" ".join(content_split[window:window+sequence_length]))
+                        window += sequence_length
+                        if window >= len(content_split):
+                            break
+                        window -= 1
 
             if content:
                 # first clean up the rule name: no strange characters
