@@ -31,7 +31,69 @@ Furthermore, a few Python dependencies need to be installed:
 1. `click`
 1. `python-frontmatter`
 
-as well as `yarac` (the YARA compiler), although this is optional.
+as well as `yarac` (the YARA compiler), although this is entirely optional.
+
+```
+$ python generate_yara_rule.py -i /path/to/rules/ -o /path/to/output -g <git-hash> -s <token sequence length>
+```
+
+for example:
+
+```
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/rules/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7
+```
+
+This creates a set of license files from the ScanCode Toolkit rule files. The
+rule files are parsed, and the contents are translated into YARA rule files.
+The Git hash will be stored in the YARA rule files in abbreviated form so it is
+easier to find from which version of ScanCode Toolkit the rules are.
+
+As an example, `gpl_226.RULE` will be turned from:
+
+```
+---
+license_expression: gpl-1.0-plus
+is_license_notice: yes
+relevance: 100
+---
+
+is free software you can redistribute it and or modify it under the terms of
+the {{GNU General Public License}}
+```
+
+into:
+
+```
+rule _gpl_226: license
+{
+    meta:
+        expression = "gpl-1.0-plus"
+        git = "316ce597fb"
+        original = "gpl_226"
+
+    strings:
+
+        $required1 = "GNU General Public License" fullword
+        $string1 = "Public License" fullword
+        $string2 = "is free software you can redistribute it" fullword
+        $string3 = "it and or modify it under the" fullword
+        $string4 = "the terms of the GNU General Public" fullword
+
+    condition:
+        all of ($required*) and all of ($string*)
+}
+```
+
+The "required phrases" from the ScanCode Toolkit rule become required strings
+that are matched first by YARA, and then all of the other strings are matched.
+The token sequence parameter determines the length of the sequences. In the
+above example the sequence length is `7`, meaning that each sequence has 7
+words, apart from the last sequence. The first word of each token sequence
+(except the first one) overlaps with the last word of the previous token
+sequence.
+
+If the token sequence length is `0` then the rule text will be included
+verbatim. This should not be used.
 
 # Shortcomings and remedies
 
@@ -44,18 +106,24 @@ allowed").
 ## Ignoring the order of tokens
 
 YARA ignores the order in which tokens appear. Currently the rule text is split
-and each word is searched separately. This can lead to mismatches or different
-matches than what ScanCode Toolkit produces.
+into sequences of tokens and each token sequence is searched independently from
+other token sequences. Token sequences can be created with different lengths.
+The default token sequence length is a single word, which is quite inefficient
+and can lead to mismatches or different matches than what ScanCode Toolkit
+produces.
 
 This can be remedied by not ignoring the word order, for example by doing a
-different tokenization and not splitting on every whitespace characters, but
-every second or third word. This might require some extra pre-processing of
-files before matching.
+different tokenization (longer word token sequences) such as splitting on every
+fourth or fifth word.
 
-Pre-processing could include:
+Another step would be to pre-process the input:
 
-* removing line endings and squashing extra whitespace before matching
+* removing punctuation and squashing extra whitespace before matching
+  (ScanCode Toolkit already [seems to be doing this][scancode_issue_4843])
 * extracting comments from source code files (might require some light parsing
-  for different programming languages) and only matching on the comments
+  for different programming languages) and only matching on the extracted
+  comments
 
 or a combination of these things.
+
+[scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
