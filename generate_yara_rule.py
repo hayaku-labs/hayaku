@@ -48,6 +48,13 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
               file=sys.stderr)
         sys.exit(1)
 
+    # check if a directory 'licenses' exists and is a directory
+    license_directory = input_directory / 'licenses'
+    if not license_directory.is_dir():
+        print(f"{license_directory} is not a directory or does not exist, exiting.",
+              file=sys.stderr)
+        sys.exit(1)
+
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
         for f in files:
@@ -186,6 +193,23 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                         yara_file.write("        all of ($string*)\n")
                     yara_file.write("}")
 
+    # walk the licenses directory to look for LICENSE files and do the following:
+    #
+    # 1. cleanup
+    # 2. compute SHA256
+    # walk the licenses directory to look for LICENSE files
+    for directory, _, files in license_directory.walk():
+        for f in files:
+            if (directory / f).suffix != '.LICENSE':
+                continue
+
+            # parse the YAML frontmatter and extract the content
+            with open(directory / f, 'r') as rule_file:
+                rule = frontmatter.load(rule_file)
+
+
+    # now write some metadata from the rules and licenses to JSON files
+    # so this information can be easily reused by other tools later.
 
 if __name__ == "__main__":
     main()
