@@ -4,6 +4,7 @@
 # Licensed under the terms of the Apache 2.0 license
 # SPDX-License-Identifier: Apache-2.0
 
+import hashlib
 import pathlib
 import string
 import sys
@@ -93,7 +94,6 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 # a token) and superfluous whitespace.
                 #
                 # This should also be done when scanning files.
-                #
                 content_tokens = rule_content.lower().split()
                 strip_chars = string.punctuation.replace('+', '')
                 rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
@@ -214,6 +214,35 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             if 'is_deprecated' in rule:
                 if rule['is_deprecated']:
                     continue
+
+            # check if there are "required phrases" in the content
+            required_phrases = set()
+            if '{{' in rule.content and '}}' in rule.content:
+                content_split = rule.content.split('{{')
+                for c in content_split:
+                    if '}}' in c:
+                        required_phrases.add(c.split('}}')[0])
+
+                # remove the "required phrases" indicators from the content
+                rule_content = rule.content.replace('{{', '')
+                rule_content = rule_content.replace('}}', '')
+            else:
+                rule_content = rule.content
+
+            # compute various hashes for licenses:
+            # * regular
+            # * after cleanup
+            license_hashes = {}
+            license_hashes['sha256'] = hashlib.sha256(rule.content.strip().encode()).hexdigest()
+            if cleanup:
+                # ScanCode Toolkit removes punctuation (except + at the end of
+                # a token) and superfluous whitespace.
+                #
+                # This should also be done when scanning files.
+                content_tokens = rule_content.lower().split()
+                strip_chars = string.punctuation.replace('+', '')
+                rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
+                license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.
