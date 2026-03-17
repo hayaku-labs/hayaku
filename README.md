@@ -17,7 +17,13 @@ job in a CI/CD system (for example).
 
 # YARA
 
-YARA is a rule engine used in malware detection.
+[YARA][yara] is a rule engine used in malware detection. It has become an
+industry standard and nearly every malware detection tool can use YARA rules.
+Although primarily used for binary files it can also be used for checking text
+files. YARA rules can be generated from ScanCode Toolkit rule files with
+different levels of fidelity. Tuning the fidelity knob is something that
+ScanCode Toolkit doesn't offer, but with YARA rule files can be generated from
+"very certain" to "crapshot".
 
 # Running the tool
 
@@ -126,4 +132,5 @@ Another step would be to pre-process the input:
 
 or a combination of these things.
 
+[yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
