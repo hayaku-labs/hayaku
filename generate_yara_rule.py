@@ -82,6 +82,9 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 if rule['is_false_positive']:
                     continue
 
+            # store normal content and cleaned up content
+            contents = {}
+
             # check if there are "required phrases" in the content
             required_phrases = set()
             if '{{' in rule.content and '}}' in rule.content:
@@ -96,6 +99,8 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             else:
                 rule_content = rule.content
 
+            contents['normal'] = rule_content
+
             if cleanup:
                 # ScanCode Toolkit removes punctuation (except + at the end of
                 # a token) and superfluous whitespace.
@@ -104,6 +109,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 content_tokens = rule_content.lower().split()
                 strip_chars = string.punctuation.replace('+', '')
                 rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
+                contents['normal'] = rule_content
 
             # store the token sequences
             content = set()
