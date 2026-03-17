@@ -140,7 +140,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 rule_name = pathlib.Path(f).stem.replace('-', '__')
                 rule_name = rule_name.replace('+', '_plus_')
                 rule_name = rule_name.replace('.', '__')
-                rule_name = "_" + rule_name
+                rule_name = "rule_" + rule_name
 
                 if len(rule_name) > 128:
                     rule_name = rule_name[:128]
