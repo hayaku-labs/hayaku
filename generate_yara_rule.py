@@ -136,12 +136,19 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             if content:
                 # first clean up the rule name: no strange characters
                 # and don't start the rule name with an integer, so always
-                # start it with an underscore
+                # start it with the word 'rule_' to avoid potential clashes
+                # with license texts.
                 rule_name = pathlib.Path(f).stem.replace('-', '__')
                 rule_name = rule_name.replace('+', '_plus_')
                 rule_name = rule_name.replace('.', '__')
                 rule_name = "rule_" + rule_name
 
+                # rule names in YARA cannot be longer than 128 characters.
+                # As there currently only seems to be two or three cases where
+                # the name exceeds this length and they are significantly different
+                # in the first 128 characters, so the name can be truncated without
+                # consequences. In case there will be overlaps yara will complain
+                # about it. Until then this is good enough.
                 if len(rule_name) > 128:
                     rule_name = rule_name[:128]
 
