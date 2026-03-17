@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import pathlib
+import string
 import sys
 
 import click
@@ -26,7 +27,8 @@ ESCAPE = str.maketrans({'"': '\\"',
 @click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
 @click.option('--sequence-length', '-s', type=click.IntRange(min=0),
               help='Token sequence length (default: 1)')
-def main(input_directory, output_directory, git_revision, sequence_length):
+@click.option('--cleanup', is_flag=True, help='cleanup rule files')
+def main(input_directory, output_directory, git_revision, sequence_length, cleanup):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -74,6 +76,16 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                 rule_content = rule_content.replace('}}', '')
             else:
                 rule_content = rule.content
+
+            if cleanup:
+                # ScanCode Toolkit removes punctuation (except + at the end of
+                # a token) and superfluous whitespace.
+                #
+                # This should also be done when scanning files.
+                #
+                content_tokens = rule_content.lower().split()
+                strip_chars = string.punctuation.replace('+', '')
+                rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
 
             # store the token sequences
             content = set()
@@ -125,6 +137,8 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                     yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
                     yara_file.write(f'        git = "{git_revision}"\n')
                     yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
+                    if cleanup:
+                        yara_file.write(f'        cleaned = "yes"\n')
 
                     # then the strings from the content
                     yara_file.write('\n    strings:\n\n')
@@ -135,7 +149,10 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                     for s in required_phrases:
                         try:
                             s_translated = s.translate(ESCAPE)
-                            yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
+                            if cleanup:
+                                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword nocase\n")
+                            else:
+                                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
                             counter += 1
                         except Exception as e:
                             print(e)
@@ -147,7 +164,10 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                     for s in strings:
                         try:
                             s_translated = s.translate(ESCAPE)
-                            yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
+                            if cleanup:
+                                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword nocase\n")
+                            else:
+                                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
                             counter += 1
                         except Exception as e:
                             print(e, file=sys.stderr)
