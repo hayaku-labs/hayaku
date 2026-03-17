@@ -244,19 +244,20 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 rule_content = rule.content
 
             # compute various hashes for licenses:
-            # * regular
-            # * after cleanup
+            # * regular (after cleanup of just the "required phrases")
+            # * after full cleanup
             license_hashes = {}
             license_hashes['sha256'] = hashlib.sha256(rule.content.strip().encode()).hexdigest()
-            if cleanup:
-                # ScanCode Toolkit removes punctuation (except + at the end of
-                # a token) and superfluous whitespace.
-                #
-                # This should also be done when scanning files.
-                content_tokens = rule_content.lower().split()
-                strip_chars = string.punctuation.replace('+', '')
-                rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
-                license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
+
+            # ScanCode Toolkit removes punctuation (except + at the end of
+            # a token) and superfluous whitespace.
+            #
+            # This should also be done when scanning files.
+            content_tokens = rule_content.lower().split()
+            strip_chars = string.punctuation.replace('+', '')
+            rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
+            license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
+            print(license_hashes)
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.
