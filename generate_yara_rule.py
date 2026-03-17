@@ -65,6 +65,10 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             with open(directory / f, 'r') as rule_file:
                 rule = frontmatter.load(rule_file)
 
+            if 'is_deprecated' in rule:
+                if rule['is_deprecated']:
+                    continue
+
             # TODO: skip false positives for now, leave these for ScanCode
             if 'is_false_positive' in rule:
                 if rule['is_false_positive']:
@@ -207,6 +211,9 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             with open(directory / f, 'r') as rule_file:
                 rule = frontmatter.load(rule_file)
 
+            if 'is_deprecated' in rule:
+                if rule['is_deprecated']:
+                    continue
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.
