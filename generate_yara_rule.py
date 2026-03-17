@@ -257,7 +257,6 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             strip_chars = string.punctuation.replace('+', '')
             rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
             license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
-            print(license_hashes)
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.
