@@ -56,6 +56,13 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
               file=sys.stderr)
         sys.exit(1)
 
+    # create output directories
+    rules_output_directory = output_directory / 'rules'
+    rules_output_directory.mkdir(exist_ok=True)
+
+    licenses_output_directory = output_directory / 'licenses'
+    licenses_output_directory.mkdir(exist_ok=True)
+
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
         for f in files:
@@ -136,7 +143,8 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 no_partial_matches = True
 
                 # write the YARA rule file
-                with open(output_directory / pathlib.Path(f).with_suffix('.yara'), 'w') as yara_file:
+                out_name = pathlib.Path(f).with_suffix('.yara')
+                with open(rules_output_directory / out_name, 'w') as yara_file:
                     # first the rule name, with a tag
                     yara_file.write(f'rule {rule_name}: license\n')
 
