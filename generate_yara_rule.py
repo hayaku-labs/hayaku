@@ -109,6 +109,9 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                 if len(rule_name) > 128:
                     rule_name = rule_name[:128]
 
+                # Placeholder for a possible future feature to do partial matches
+                no_partial_matches = True
+
                 # write the YARA rule file
                 with open(output_directory / pathlib.Path(f).with_suffix('.yara'), 'w') as yara_file:
                     # first the rule name, with a tag
@@ -136,7 +139,7 @@ def main(input_directory, output_directory, git_revision, sequence_length):
                             counter += 1
                         except Exception as e:
                             print(e)
-                            pass
+                            #pass
 
                     counter = 1
                     strings = sorted(content)
@@ -151,11 +154,18 @@ def main(input_directory, output_directory, git_revision, sequence_length):
 
                     # finally the conditions
                     yara_file.write('\n    condition:\n')
+
+                    if no_partial_matches:
+                        # Use the length of rule_content to set a minimum file size.
+                        # This effectively means that there can be no partial matches.
+                        yara_file.write(f"        filesize >= {len(rule_content)} and\n")
+
                     if required_phrases:
                         yara_file.write("        all of ($required*) and all of ($string*)\n")
                     else:
                         yara_file.write("        all of ($string*)\n")
                     yara_file.write("}")
+
 
 if __name__ == "__main__":
     main()
