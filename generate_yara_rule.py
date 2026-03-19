@@ -26,7 +26,7 @@ ESCAPE = str.maketrans({'"': '\\"',
 @click.option('--output-directory', '-o', required=True, help='output directory',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
-@click.option('--sequence-length', '-s', type=click.IntRange(min=0),
+@click.option('--sequence-length', '-s', type=click.IntRange(min=1),
               help='Token sequence length (default: 1)')
 @click.option('--cleanup', is_flag=True, help='cleanup rule files')
 def main(input_directory, output_directory, git_revision, sequence_length, cleanup):
