@@ -181,10 +181,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                     for s in required_phrases:
                         try:
                             s_translated = s.translate(ESCAPE)
-                            if cleanup:
-                                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword nocase\n")
-                            else:
-                                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
+                            yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
                             counter += 1
                         except Exception as e:
                             print(e)
@@ -196,10 +193,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                     for s in strings:
                         try:
                             s_translated = s.translate(ESCAPE)
-                            if cleanup:
-                                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword nocase\n")
-                            else:
-                                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
+                            yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
                             counter += 1
                         except Exception as e:
                             print(e, file=sys.stderr)
