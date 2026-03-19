@@ -26,10 +26,10 @@ ESCAPE = str.maketrans({'"': '\\"',
 @click.option('--output-directory', '-o', required=True, help='output directory',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
-@click.option('--sequence-length', '-s', type=click.IntRange(min=1),
-              help='Token sequence length (default: 1)')
+@click.option('--sequence-length', '-s', 'sequence_lengths', type=click.IntRange(min=1),
+              multiple=True, help='Token sequence length (default: 1)')
 @click.option('--cleanup', is_flag=True, help='cleanup rule files')
-def main(input_directory, output_directory, git_revision, sequence_length, cleanup):
+def main(input_directory, output_directory, git_revision, sequence_lengths, cleanup):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -64,6 +64,10 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
     licenses_output_directory.mkdir(exist_ok=True)
 
     strip_chars = string.punctuation.replace('+', '')
+
+    # check sequence lengths
+    if not sequence_lengths:
+        sequence_lengths = (1,)
 
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
@@ -117,103 +121,105 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 content = set()
 
                 rule_content = contents[c]
-                rules_output_directory = rules_output_base_directory / c
-                rules_output_directory.mkdir(exist_ok=True)
 
-                if sequence_length == 1:
-                    # split the content, add to a set, ignore small (== slow) tokens
-                    content_split = filter(lambda x: len(x) > 1, rule_content.split())
-                    content.update(content_split)
-                else:
-                    # split the content and use a sliding window so there is always
-                    # some overlap between the strings being added.
-                    content_split = rule_content.split()
-                    window = 0
-                    while True:
-                        content.add(" ".join(content_split[window:window+sequence_length]))
-                        window += sequence_length
-                        if window >= len(content_split):
-                            break
-                        window -= 1
+                for sequence_length in sequence_lengths:
+                    rules_output_directory = rules_output_base_directory / c / str(sequence_length)
+                    rules_output_directory.mkdir(parents=True, exist_ok=True)
+                    if sequence_length == 1:
+                        # split the content, add to a set, ignore small (== slow) tokens
+                        content_split = filter(lambda x: len(x) > 1, rule_content.split())
+                        content.update(content_split)
+                    else:
+                        # split the content and use a sliding window so there is always
+                        # some overlap between the strings being added.
+                        content_split = rule_content.split()
+                        window = 0
+                        while True:
+                            content.add(" ".join(content_split[window:window+sequence_length]))
+                            window += sequence_length
+                            if window >= len(content_split):
+                                break
+                            window -= 1
 
-                if content:
-                    # first clean up the rule name: no strange characters
-                    # and don't start the rule name with an integer, so always
-                    # start it with the word 'rule_' to avoid potential clashes
-                    # with license texts.
-                    rule_name = pathlib.Path(f).stem.replace('-', '__')
-                    rule_name = rule_name.replace('+', '_plus_')
-                    rule_name = rule_name.replace('.', '__')
-                    rule_name = "rule_" + rule_name
+                    if content:
+                        # first clean up the rule name: no strange characters
+                        # and don't start the rule name with an integer, so always
+                        # start it with the word 'rule_' to avoid potential clashes
+                        # with license texts.
+                        rule_name = pathlib.Path(f).stem.replace('-', '__')
+                        rule_name = rule_name.replace('+', '_plus_')
+                        rule_name = rule_name.replace('.', '__')
+                        rule_name = "rule_" + rule_name
 
-                    # rule names in YARA cannot be longer than 128 characters.
-                    # As there currently only seems to be two or three cases where
-                    # the name exceeds this length and they are significantly different
-                    # in the first 128 characters, so the name can be truncated without
-                    # consequences. In case there will be overlaps yara will complain
-                    # about it. Until then this is good enough.
-                    if len(rule_name) > 128:
-                        rule_name = rule_name[:128]
+                        # rule names in YARA cannot be longer than 128 characters.
+                        # As there currently only seems to be two or three cases where
+                        # the name exceeds this length and they are significantly different
+                        # in the first 128 characters, so the name can be truncated without
+                        # consequences. In case there will be overlaps yara will complain
+                        # about it. Until then this is good enough.
+                        if len(rule_name) > 128:
+                            rule_name = rule_name[:128]
 
-                    # Placeholder for a possible future feature to do partial matches
-                    no_partial_matches = True
+                        # Placeholder for a possible future feature to do partial matches
+                        no_partial_matches = True
 
-                    # write the YARA rule file
-                    out_name = pathlib.Path(f).with_suffix('.yara')
-                    with open(rules_output_directory / out_name, 'w') as yara_file:
-                        # first the rule name, with a tag
-                        yara_file.write(f'rule {rule_name}: license\n')
+                        # write the YARA rule file
+                        out_name = pathlib.Path(f).with_suffix('.yara')
+                        with open(rules_output_directory / out_name, 'w') as yara_file:
+                            # first the rule name, with a tag
+                            yara_file.write(f'rule {rule_name}: license\n')
 
-                        # then create the metadata section
-                        yara_file.write("{")
-                        counter = 1
+                            # then create the metadata section
+                            yara_file.write("{")
+                            counter = 1
 
-                        yara_file.write('\n    meta:\n')
-                        yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
-                        yara_file.write(f'        git = "{git_revision}"\n')
-                        yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
-                        if cleanup:
-                            yara_file.write('        cleaned = "yes"\n')
+                            yara_file.write('\n    meta:\n')
+                            yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
+                            yara_file.write(f'        git = "{git_revision}"\n')
+                            yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
+                            yara_file.write(f'        sequence = {sequence_length}\n')
+                            if cleanup:
+                                yara_file.write('        cleaned = "yes"\n')
 
-                        # then the strings from the content
-                        yara_file.write('\n    strings:\n\n')
+                            # then the strings from the content
+                            yara_file.write('\n    strings:\n\n')
 
-                        counter = 1
-                        strings = sorted(required_phrases)
+                            counter = 1
+                            strings = sorted(required_phrases)
 
-                        for s in required_phrases:
-                            try:
-                                s_translated = s.translate(ESCAPE)
-                                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
-                                counter += 1
-                            except Exception as e:
-                                print(e)
-                                #pass
+                            for s in required_phrases:
+                                try:
+                                    s_translated = s.translate(ESCAPE)
+                                    yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
+                                    counter += 1
+                                except Exception as e:
+                                    print(e)
+                                    #pass
 
-                        counter = 1
-                        strings = sorted(content)
+                            counter = 1
+                            strings = sorted(content)
 
-                        for s in strings:
-                            try:
-                                s_translated = s.translate(ESCAPE)
-                                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
-                                counter += 1
-                            except Exception as e:
-                                print(e, file=sys.stderr)
+                            for s in strings:
+                                try:
+                                    s_translated = s.translate(ESCAPE)
+                                    yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
+                                    counter += 1
+                                except Exception as e:
+                                    print(e, file=sys.stderr)
 
-                        # finally the conditions
-                        yara_file.write('\n    condition:\n')
+                            # finally the conditions
+                            yara_file.write('\n    condition:\n')
 
-                        if no_partial_matches:
-                            # Use the length of rule_content to set a minimum file size.
-                            # This effectively means that there can be no partial matches.
-                            yara_file.write(f"        filesize >= {len(rule_content)} and\n")
+                            if no_partial_matches:
+                                # Use the length of rule_content to set a minimum file size.
+                                # This effectively means that there can be no partial matches.
+                                yara_file.write(f"        filesize >= {len(rule_content)} and\n")
 
-                        if required_phrases:
-                            yara_file.write("        all of ($required*) and all of ($string*)\n")
-                        else:
-                            yara_file.write("        all of ($string*)\n")
-                        yara_file.write("}")
+                            if required_phrases:
+                                yara_file.write("        all of ($required*) and all of ($string*)\n")
+                            else:
+                                yara_file.write("        all of ($string*)\n")
+                            yara_file.write("}")
 
     # walk the licenses directory to look for LICENSE files and do the following:
     #
