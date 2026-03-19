@@ -109,7 +109,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 content_tokens = rule_content.lower().split()
                 strip_chars = string.punctuation.replace('+', '')
                 rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
-                contents['normal'] = rule_content
+                contents['cleaned'] = rule_content
 
             # store the token sequences
             content = set()
