@@ -63,6 +63,8 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
     licenses_output_directory = output_directory / 'licenses'
     licenses_output_directory.mkdir(exist_ok=True)
 
+    strip_chars = string.punctuation.replace('+', '')
+
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
         for f in files:
@@ -106,9 +108,8 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 # a token) and superfluous whitespace.
                 #
                 # This should also be done when scanning files.
-                content_tokens = rule_content.lower().split()
-                strip_chars = string.punctuation.replace('+', '')
-                rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
+                tokens = rule_content.lower().split()
+                rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
                 contents['cleaned'] = rule_content
 
             # store the token sequences
@@ -170,7 +171,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                     yara_file.write(f'        git = "{git_revision}"\n')
                     yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
                     if cleanup:
-                        yara_file.write(f'        cleaned = "yes"\n')
+                        yara_file.write('        cleaned = "yes"\n')
 
                     # then the strings from the content
                     yara_file.write('\n    strings:\n\n')
@@ -255,7 +256,6 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
             #
             # This should also be done when scanning files.
             content_tokens = rule_content.lower().split()
-            strip_chars = string.punctuation.replace('+', '')
             rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
             license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
 
