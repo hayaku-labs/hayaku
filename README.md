@@ -99,7 +99,8 @@ words, apart from the last sequence. The first word of each token sequence
 sequence.
 
 If the token sequence length is `0` then the rule text will be included
-verbatim. This should not be used.
+verbatim. This should not be used (as YARA doesn't like it) and will likely be
+disabled in the future.
 
 # Shortcomings and remedies
 
