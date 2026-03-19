@@ -96,11 +96,8 @@ The token sequence parameter determines the length of the sequences. In the
 above example the sequence length is `7`, meaning that each sequence has 7
 words, apart from the last sequence. The first word of each token sequence
 (except the first one) overlaps with the last word of the previous token
+sequence. The minimum token sequence length is 1, meaning a single token per
 sequence.
-
-If the token sequence length is `0` then the rule text will be included
-verbatim. This should not be used (as YARA doesn't like it) and will likely be
-disabled in the future.
 
 # Shortcomings and remedies
 

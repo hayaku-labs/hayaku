@@ -120,10 +120,7 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 rules_output_directory = rules_output_base_directory / c
                 rules_output_directory.mkdir(exist_ok=True)
 
-                if sequence_length == 0:
-                    # do not split the content. Do not use.
-                    content.add(rule_content)
-                elif sequence_length == 1:
+                if sequence_length == 1:
                     # split the content, add to a set, ignore small (== slow) tokens
                     content_split = filter(lambda x: len(x) > 1, rule_content.split())
                     content.update(content_split)
