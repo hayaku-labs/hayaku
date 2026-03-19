@@ -190,8 +190,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                                     yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
                                     counter += 1
                                 except Exception as e:
-                                    print(e)
-                                    #pass
+                                    print(e, file=sys.stderr)
 
                             counter = 1
                             strings = sorted(content)
