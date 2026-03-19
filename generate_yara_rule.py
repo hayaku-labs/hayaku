@@ -57,8 +57,8 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
         sys.exit(1)
 
     # create output directories
-    rules_output_directory = output_directory / 'rules'
-    rules_output_directory.mkdir(exist_ok=True)
+    rules_output_base_directory = output_directory / 'rules'
+    rules_output_base_directory.mkdir(exist_ok=True)
 
     licenses_output_directory = output_directory / 'licenses'
     licenses_output_directory.mkdir(exist_ok=True)
@@ -112,106 +112,111 @@ def main(input_directory, output_directory, git_revision, sequence_length, clean
                 rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
                 contents['cleaned'] = rule_content
 
-            # store the token sequences
-            content = set()
+            for c in contents:
+                # store the token sequences
+                content = set()
 
-            if sequence_length == 0:
-                # do not split the content. Do not use.
-                content.add(rule_content)
-            elif sequence_length == 1:
-                # split the content, add to a set, ignore small (== slow) tokens
-                content_split = filter(lambda x: len(x) > 1, rule_content.split())
-                content.update(content_split)
-            else:
-                # split the content and use a sliding window so there is always
-                # some overlap between the strings being added.
-                content_split = rule_content.split()
-                window = 0
-                while True:
-                    content.add(" ".join(content_split[window:window+sequence_length]))
-                    window += sequence_length
-                    if window >= len(content_split):
-                        break
-                    window -= 1
+                rule_content = contents[c]
+                rules_output_directory = rules_output_base_directory / c
+                rules_output_directory.mkdir(exist_ok=True)
 
-            if content:
-                # first clean up the rule name: no strange characters
-                # and don't start the rule name with an integer, so always
-                # start it with the word 'rule_' to avoid potential clashes
-                # with license texts.
-                rule_name = pathlib.Path(f).stem.replace('-', '__')
-                rule_name = rule_name.replace('+', '_plus_')
-                rule_name = rule_name.replace('.', '__')
-                rule_name = "rule_" + rule_name
+                if sequence_length == 0:
+                    # do not split the content. Do not use.
+                    content.add(rule_content)
+                elif sequence_length == 1:
+                    # split the content, add to a set, ignore small (== slow) tokens
+                    content_split = filter(lambda x: len(x) > 1, rule_content.split())
+                    content.update(content_split)
+                else:
+                    # split the content and use a sliding window so there is always
+                    # some overlap between the strings being added.
+                    content_split = rule_content.split()
+                    window = 0
+                    while True:
+                        content.add(" ".join(content_split[window:window+sequence_length]))
+                        window += sequence_length
+                        if window >= len(content_split):
+                            break
+                        window -= 1
 
-                # rule names in YARA cannot be longer than 128 characters.
-                # As there currently only seems to be two or three cases where
-                # the name exceeds this length and they are significantly different
-                # in the first 128 characters, so the name can be truncated without
-                # consequences. In case there will be overlaps yara will complain
-                # about it. Until then this is good enough.
-                if len(rule_name) > 128:
-                    rule_name = rule_name[:128]
+                if content:
+                    # first clean up the rule name: no strange characters
+                    # and don't start the rule name with an integer, so always
+                    # start it with the word 'rule_' to avoid potential clashes
+                    # with license texts.
+                    rule_name = pathlib.Path(f).stem.replace('-', '__')
+                    rule_name = rule_name.replace('+', '_plus_')
+                    rule_name = rule_name.replace('.', '__')
+                    rule_name = "rule_" + rule_name
 
-                # Placeholder for a possible future feature to do partial matches
-                no_partial_matches = True
+                    # rule names in YARA cannot be longer than 128 characters.
+                    # As there currently only seems to be two or three cases where
+                    # the name exceeds this length and they are significantly different
+                    # in the first 128 characters, so the name can be truncated without
+                    # consequences. In case there will be overlaps yara will complain
+                    # about it. Until then this is good enough.
+                    if len(rule_name) > 128:
+                        rule_name = rule_name[:128]
 
-                # write the YARA rule file
-                out_name = pathlib.Path(f).with_suffix('.yara')
-                with open(rules_output_directory / out_name, 'w') as yara_file:
-                    # first the rule name, with a tag
-                    yara_file.write(f'rule {rule_name}: license\n')
+                    # Placeholder for a possible future feature to do partial matches
+                    no_partial_matches = True
 
-                    # then create the metadata section
-                    yara_file.write("{")
-                    counter = 1
+                    # write the YARA rule file
+                    out_name = pathlib.Path(f).with_suffix('.yara')
+                    with open(rules_output_directory / out_name, 'w') as yara_file:
+                        # first the rule name, with a tag
+                        yara_file.write(f'rule {rule_name}: license\n')
 
-                    yara_file.write('\n    meta:\n')
-                    yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
-                    yara_file.write(f'        git = "{git_revision}"\n')
-                    yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
-                    if cleanup:
-                        yara_file.write('        cleaned = "yes"\n')
+                        # then create the metadata section
+                        yara_file.write("{")
+                        counter = 1
 
-                    # then the strings from the content
-                    yara_file.write('\n    strings:\n\n')
+                        yara_file.write('\n    meta:\n')
+                        yara_file.write(f'        expression = "{rule.metadata['license_expression']}"\n')
+                        yara_file.write(f'        git = "{git_revision}"\n')
+                        yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
+                        if cleanup:
+                            yara_file.write('        cleaned = "yes"\n')
 
-                    counter = 1
-                    strings = sorted(required_phrases)
+                        # then the strings from the content
+                        yara_file.write('\n    strings:\n\n')
 
-                    for s in required_phrases:
-                        try:
-                            s_translated = s.translate(ESCAPE)
-                            yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
-                            counter += 1
-                        except Exception as e:
-                            print(e)
-                            #pass
+                        counter = 1
+                        strings = sorted(required_phrases)
 
-                    counter = 1
-                    strings = sorted(content)
+                        for s in required_phrases:
+                            try:
+                                s_translated = s.translate(ESCAPE)
+                                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
+                                counter += 1
+                            except Exception as e:
+                                print(e)
+                                #pass
 
-                    for s in strings:
-                        try:
-                            s_translated = s.translate(ESCAPE)
-                            yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
-                            counter += 1
-                        except Exception as e:
-                            print(e, file=sys.stderr)
+                        counter = 1
+                        strings = sorted(content)
 
-                    # finally the conditions
-                    yara_file.write('\n    condition:\n')
+                        for s in strings:
+                            try:
+                                s_translated = s.translate(ESCAPE)
+                                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
+                                counter += 1
+                            except Exception as e:
+                                print(e, file=sys.stderr)
 
-                    if no_partial_matches:
-                        # Use the length of rule_content to set a minimum file size.
-                        # This effectively means that there can be no partial matches.
-                        yara_file.write(f"        filesize >= {len(rule_content)} and\n")
+                        # finally the conditions
+                        yara_file.write('\n    condition:\n')
 
-                    if required_phrases:
-                        yara_file.write("        all of ($required*) and all of ($string*)\n")
-                    else:
-                        yara_file.write("        all of ($string*)\n")
-                    yara_file.write("}")
+                        if no_partial_matches:
+                            # Use the length of rule_content to set a minimum file size.
+                            # This effectively means that there can be no partial matches.
+                            yara_file.write(f"        filesize >= {len(rule_content)} and\n")
+
+                        if required_phrases:
+                            yara_file.write("        all of ($required*) and all of ($string*)\n")
+                        else:
+                            yara_file.write("        all of ($string*)\n")
+                        yara_file.write("}")
 
     # walk the licenses directory to look for LICENSE files and do the following:
     #
