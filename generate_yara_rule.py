@@ -28,8 +28,7 @@ ESCAPE = str.maketrans({'"': '\\"',
 @click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
 @click.option('--sequence-length', '-s', 'sequence_lengths', type=click.IntRange(min=1, max=40),
               multiple=True, help='Token sequence length (default: 1)')
-@click.option('--cleanup', is_flag=True, help='cleanup rule files')
-def main(input_directory, output_directory, git_revision, sequence_lengths, cleanup):
+def main(input_directory, output_directory, git_revision, sequence_lengths):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -107,23 +106,22 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, clea
 
             contents['normal'] = rule_content
 
-            if cleanup:
-                # ScanCode Toolkit removes punctuation (except + at the end of
-                # a token) and superfluous whitespace.
-                #
-                # This should also be done when scanning files.
-                tokens = rule_content.lower().split()
-                rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
-                contents['cleaned'] = rule_content
+            # ScanCode Toolkit removes punctuation (except + at the end of
+            # a token) and superfluous whitespace.
+            #
+            # This should also be done when scanning files.
+            tokens = rule_content.lower().split()
+            rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
+            contents['cleaned'] = rule_content
 
-            for c in contents:
+            for content_type in contents:
                 # store the token sequences
                 content = set()
 
-                rule_content = contents[c]
+                rule_content = contents[content_type]
 
                 for sequence_length in sequence_lengths:
-                    rules_output_directory = rules_output_base_directory / c / str(sequence_length)
+                    rules_output_directory = rules_output_base_directory / content_type / str(sequence_length)
                     rules_output_directory.mkdir(parents=True, exist_ok=True)
                     if sequence_length == 1:
                         # split the content, add to a set, ignore small (== slow) tokens
@@ -178,8 +176,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, clea
                             yara_file.write(f'        git = "{git_revision}"\n')
                             yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
                             yara_file.write(f'        sequence = {sequence_length}\n')
-                            if cleanup:
-                                yara_file.write('        cleaned = "yes"\n')
+                            yara_file.write(f'        type = {content_type}\n')
 
                             # then the strings from the content
                             yara_file.write('\n    strings:\n\n')
