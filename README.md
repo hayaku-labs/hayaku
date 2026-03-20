@@ -25,12 +25,13 @@ different levels of fidelity. Tuning the fidelity knob is something that
 ScanCode Toolkit doesn't offer, but with YARA rule files can be generated from
 "very certain" to "crapshot".
 
-# Running the tool
+# Generate YARA rules
 
-To run the tool a Git checkout of ScanCode Toolkit is needed. The reason the
-Git checkout is needed is to determine the Git commit hash of the top level
-directory, as this will be stored in every rule, so it is easy to see from
-which version of the ScanCode Toolkit rules were used to create the YARA rules.
+To run `generate_yara_rule.py` a Git checkout of ScanCode Toolkit is needed.
+The reason the Git checkout is needed is to determine the Git commit hash of
+the top level directory, as this will be stored in every rule, so it is easy
+to see from which version of the ScanCode Toolkit rules were used to create
+the YARA rules.
 
 Furthermore, a few Python dependencies need to be installed:
 
@@ -41,13 +42,13 @@ as well as `yarac` (the YARA compiler) to compile the rules into a binary
 rule set that YARA can use, making, although this is entirely optional
 (recommended though).
 
-```
+```console
 $ python generate_yara_rule.py -i /path/to/licensedcode/data/ -o /path/to/output -g <git-hash> -s <token sequence length>
 ```
 
 for example:
 
-```
+```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7
 ```
 
@@ -106,11 +107,31 @@ very small tokens (length 1) will be removed from the content first.
 The program can take multiple token sequence lengths as a parameter, for
 example:
 
-```
+```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 9
 ```
 
 would generate sets of rules for token sequence lenghts 7, 9 and 14.
+
+# Compile YARA rules into a YARA binary rules object
+
+Using the `yarac` command the YARA rule files can be compiled into a binary
+YARA object, making it more efficient. For example:
+
+```console
+$ yarac /tmp/rules/rules/normal/9/*.yara /tmp/rules/rules.yarac
+$ yarac /tmp/rules/licenses/normal/9/*.yara /tmp/rules/licenses.yarac
+```
+
+Please note: the Linux shell only allows a maximum number of parameters,
+so you could run into the following error:
+
+```console
+bash: /usr/bin/yarac: Argument list too long
+```
+
+This is a limitation of `bash`, not of `yarac`. A workaround is to create
+multiple sets of binary YARA files.
 
 # Shortcomings and remedies
 
