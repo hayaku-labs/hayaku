@@ -110,8 +110,59 @@ example:
 ```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 9
 ```
+would generate sets of rules for token sequence lengths 7, 9 and 14. The
+program creates two sets of YARA files for every token sequence length:
 
-would generate sets of rules for token sequence lenghts 7, 9 and 14.
+1. normal - this is a slightly cleaned up version where only excessive
+   whitespace has been removed
+2. cleaned - this is a fully cleaned up version where excessive whitespace
+   and almost all punctuation has been removed, plus everything has been
+   converted to lower case characters. This is similar to what ScanCode
+   Toolkit does
+
+When scanning files the input files should be processed in identical fashion.
+It is recommended to use the "cleaned" version using the wrapper script.
+
+At the top level directories `rules` and `licenses` there are YARA files that
+include all the other files for each set of YARA files generated. For the above
+invocation of the command these files would be:
+
+```
+licenses/licenses_cleaned_14.yara
+licenses/licenses_cleaned_7.yara
+licenses/licenses_cleaned_9.yara
+licenses/licenses_normal_14.yara
+licenses/licenses_normal_7.yara
+licenses/licenses_normal_9.yara
+```
+
+and
+
+```
+rules/rules_cleaned_14.yara
+rules/rules_cleaned_7.yara
+rules/rules_cleaned_9.yara
+rules/rules_normal_14.yara
+rules/rules_normal_7.yara
+rules/rules_normal_9.yara
+```
+
+When using with YARA or compiling into a binary object the matching rules and
+licenses files should be used. To make this easier there is also another set
+of files at the top:
+
+```
+cleaned_14.yara
+cleaned_7.yara
+cleaned_9.yara
+normal_14.yara
+normal_7.yara
+normal_9.yara
+```
+When compiling rules using `yarac` only one of these files should be used. When
+loading multiple rule sets (either as source or binary) in a program they
+should be loaded in their own namespace (see YARA documentation on how to do
+that) as otherwise there will be rule name clashes.
 
 # Compile YARA rules into a YARA binary rules object
 
@@ -119,19 +170,31 @@ Using the `yarac` command the YARA rule files can be compiled into a binary
 YARA object, making it more efficient. For example:
 
 ```console
-$ yarac /tmp/rules/rules/normal/9/*.yara /tmp/rules/rules.yarac
-$ yarac /tmp/rules/licenses/normal/9/*.yara /tmp/rules/licenses.yarac
+$ yarac /tmp/rules/normal_9.yara /tmp/normal_9.yarac
 ```
 
-Please note: the Linux shell only allows a maximum number of parameters,
-so you could run into the following error:
+This will create a binary file that can be used with YARA:
 
 ```console
-bash: /usr/bin/yarac: Argument list too long
+$ file /tmp/normal_9.yarac
+/tmp/normal_9.yarac: YARA 3.x compiled rule set development version 00
 ```
 
-This is a limitation of `bash`, not of `yarac`. A workaround is to create
-multiple sets of binary YARA files.
+# Running yara
+
+There are several options to use the YARA rules. The first is to use the
+`yara` tool itself. For example to scan an unpacked BusyBox 1.37.0 archive
+(unpacked in `/tmp`):
+
+```console
+$ yara -C /tmp/normal_9.yarac -r /tmp/busybox-1.37.0/
+```
+
+Reporting of `yara` is very terse, even when using several of the commandline
+options. Results are also suboptimal as all preprocessing steps that were
+done on the rule creation side are not done by `yara`, meaning classifications
+can be wrong, or licenses can be missed. It's better to use the wrapper script
+called *TODO*.
 
 # Shortcomings and remedies
 
