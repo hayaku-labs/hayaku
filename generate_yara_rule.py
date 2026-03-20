@@ -18,6 +18,9 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\t': '\\t',
                         '\n': '\\n'})
 
+# A list of content types, needs to be kept in sync with the code
+CONTENT_TYPES = ['cleaned', 'normal']
+
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
                file_size):
@@ -122,9 +125,19 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
     if not sequence_lengths:
         sequence_lengths = (1,)
 
+    # cleanup to avoid possible errors, as later these files are
+    # opened as "append", so it is easy to get duplicates when doing
+    # multiple runs in sequence.
+    for content_type in CONTENT_TYPES:
+        for sequence_length in sequence_lengths:
+            top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
+            top_level_file.unlink(missing_ok=True)
+            top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
+            top_level_file.unlink(missing_ok=True)
+
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
-        for f in files:
+        for f in sorted(files):
             if (directory / f).suffix != '.RULE':
                 continue
 
@@ -198,6 +211,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                     rules_output_directory = rules_output_base_directory / content_type / str(sequence_length)
                     rules_output_directory.mkdir(parents=True, exist_ok=True)
                     out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
+                    top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
 
                     if sequence_length == 1:
                         # split the content, add to a set, ignore small (== slow) tokens
@@ -231,6 +245,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                                    meta, rule_name, sequence_length, no_partial_matches,
                                    len(rule_content))
 
+                        # add an include statement to the top level file
+                        with open(top_level_file, 'a') as top_level:
+                            top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+
     # walk the licenses directory to look for LICENSE files and do the following:
     #
     # 1. cleanup
@@ -239,7 +257,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
     # 3. split the content according to the token sequence(s)
     # 4. generate rules
     for directory, _, files in license_directory.walk():
-        for f in files:
+        for f in sorted(files):
             if (directory / f).suffix != '.LICENSE':
                 continue
 
@@ -315,6 +333,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                     rules_output_directory = licenses_output_base_directory / content_type / str(sequence_length)
                     rules_output_directory.mkdir(parents=True, exist_ok=True)
                     out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
+                    top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
 
                     if sequence_length == 1:
                         # split the content, add to a set, ignore small (== slow) tokens
@@ -347,6 +366,11 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
                                    len(rule_content))
+
+                        # add an include statement to the top level file
+                        with open(top_level_file, 'a') as top_level:
+                            top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.
