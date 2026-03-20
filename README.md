@@ -37,7 +37,9 @@ Furthermore, a few Python dependencies need to be installed:
 1. `click`
 1. `python-frontmatter`
 
-as well as `yarac` (the YARA compiler), although this is entirely optional.
+as well as `yarac` (the YARA compiler) to compile the rules into a binary
+rule set that YARA can use, making, although this is entirely optional
+(recommended though).
 
 ```
 $ python generate_yara_rule.py -i /path/to/licensedcode/data/ -o /path/to/output -g <git-hash> -s <token sequence length>
@@ -97,7 +99,18 @@ above example the sequence length is `7`, meaning that each sequence has 7
 words, apart from the last sequence. The first word of each token sequence
 (except the first one) overlaps with the last word of the previous token
 sequence. The minimum token sequence length is 1, meaning a single token per
-sequence.
+sequence, although this sequence length should not be used as it makes
+detection slower and more inaccurate. If a token sequence length of 1 is used
+very small tokens (length 1) will be removed from the content first.
+
+The program can take multiple token sequence lengths as a parameter, for
+example:
+
+```
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 9
+```
+
+would generate sets of rules for token sequence lenghts 7, 9 and 14.
 
 # Shortcomings and remedies
 
