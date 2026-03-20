@@ -188,9 +188,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
             contents['cleaned'] = rule_content
 
-            for content_type in contents:
-                rule_content = contents[content_type]
-
+            for content_type, rule_content in contents.items():
+                if not rule_content.strip():
+                    continue
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = set()
@@ -306,6 +306,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             contents['cleaned'] = rule_content
 
             for content_type, rule_content in contents.items():
+                if not rule_content.strip():
+                    continue
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = set()
