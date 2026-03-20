@@ -176,7 +176,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                             yara_file.write(f'        git = "{git_revision}"\n')
                             yara_file.write(f'        original = "{pathlib.Path(f).stem}"\n')
                             yara_file.write(f'        sequence = {sequence_length}\n')
-                            yara_file.write(f'        type = {content_type}\n')
+                            yara_file.write(f'        type = "{content_type}"\n')
 
                             # then the strings from the content
                             yara_file.write('\n    strings:\n\n')
