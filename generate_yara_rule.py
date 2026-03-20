@@ -130,6 +130,11 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
     # multiple runs in sequence.
     for content_type in CONTENT_TYPES:
         for sequence_length in sequence_lengths:
+            # remove the top top level file
+            top_level_file = output_directory / f'{content_type}_{sequence_length}.yara'
+            top_level_file.unlink(missing_ok=True)
+
+            # remove the top level files
             top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
             top_level_file.unlink(missing_ok=True)
             top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
@@ -371,6 +376,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                         with open(top_level_file, 'a') as top_level:
                             top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
+    for content_type in CONTENT_TYPES:
+        for sequence_length in sequence_lengths:
+            top_level_file = output_directory / f'{content_type}_{sequence_length}.yara'
+            with open(top_level_file, 'w') as top_level:
+                top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
+                top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.
