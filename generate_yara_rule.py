@@ -87,7 +87,9 @@ def write_file(out_name, required_phrases, content, meta,
 @click.option('--git-revision', '-g', required=True, help='ScanCode Toolkit Git revision')
 @click.option('--sequence-length', '-s', 'sequence_lengths', type=click.IntRange(min=1, max=40),
               multiple=True, help='Token sequence length (default: 1)')
-def main(input_directory, output_directory, git_revision, sequence_lengths):
+@click.option('--token-overlap', '-t', type=click.IntRange(min=0),
+              default=1, help='Token sequence overlap (default: 1)')
+def main(input_directory, output_directory, git_revision, sequence_lengths, token_overlap):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -114,6 +116,16 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
               file=sys.stderr)
         sys.exit(1)
 
+    # check sequence lengths
+    if not sequence_lengths:
+        sequence_lengths = (1,)
+
+    for s in sequence_lengths:
+        if token_overlap >= s:
+            print(f"Token overlap {token_overlap} equal to or larger than token sequence length {s}, exiting.",
+                  file=sys.stderr)
+            sys.exit(1)
+
     # create output directories
     rules_output_base_directory = output_directory / 'rules'
     rules_output_base_directory.mkdir(exist_ok=True)
@@ -122,10 +134,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
     licenses_output_base_directory.mkdir(exist_ok=True)
 
     strip_chars = string.punctuation.replace('+', '')
-
-    # check sequence lengths
-    if not sequence_lengths:
-        sequence_lengths = (1,)
 
     # cleanup to avoid possible errors, as later these files are
     # opened as "append", so it is easy to get duplicates when doing
@@ -252,7 +260,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                             window += sequence_length
                             if window >= len(content_split):
                                 break
-                            window -= 1
+                            window -= token_overlap
 
                     if content:
                         # Placeholder for a possible future feature to do partial matches
@@ -387,7 +395,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                             window += sequence_length
                             if window >= len(content_split):
                                 break
-                            window -= 1
+                            window -= token_overlap
 
                     if content:
                         # Placeholder for a possible future feature to do partial matches

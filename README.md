@@ -128,7 +128,10 @@ The token sequence parameter determines the length of the sequences. In the
 above example the sequence length is `7`, meaning that each sequence has 7
 words, apart from the last sequence. The first word of each token sequence
 (except the first one) overlaps with the last word of the previous token
-sequence. The minimum token sequence length is 1, meaning a single token per
+sequence. The token overlap can be configured using the `-t` parameter. The
+default is 1 token overlap, but in the future this might be reduced to 0.
+
+The minimum token sequence length is 1, meaning a single token per
 sequence, although this sequence length should not be used as it makes
 detection slower and more inaccurate. If a token sequence length of 1 is used
 very small tokens (length 1) will be removed from the content first.
