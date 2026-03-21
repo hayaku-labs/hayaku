@@ -31,7 +31,8 @@ def report(report_queue, result_directory, licenses_meta, rules_meta, verbose):
             sys.stdout.flush()
 
         # collect byte ranges for the matches
-        # to weed out overlapping matches.
+        # to weed out overlapping matches and to stitch
+        # strings together to see what was matched.
         byte_ranges = []
         counter = 0
         for m in matches:
@@ -57,13 +58,17 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
         # first clean the content, similar as for the rules
         with open(source_file, 'rb') as infile:
             file_content = infile.read()
+
             # compute the hash of the file, so data
             # can be cached for later use
             file_hash = hashlib.sha256(file_content).hexdigest()
 
+            # TODO: reuse results instead of rescanning
+
             try:
                 # TODO: extract comments from files based on extension
-                # and scan those instead.
+                # and scan the comments instead as that is the most likely
+                # place where license texts will be found.
                 if comments_only:
                     pass
 
