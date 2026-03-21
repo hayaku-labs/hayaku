@@ -55,9 +55,8 @@ def write_file(out_name, required_phrases, content, meta,
                 print(e, file=sys.stderr)
 
         counter = 1
-        strings = sorted(content)
 
-        for s in strings:
+        for s in content:
             try:
                 s_translated = s.translate(ESCAPE)
                 yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
@@ -228,7 +227,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                         content_tokens = c.lower().split()
                 for sequence_length in sequence_lengths:
                     # store the token sequences
-                    content = set()
+                    content = []
 
                     rules_output_directory = rules_output_base_directory / content_type / str(sequence_length)
                     rules_output_directory.mkdir(parents=True, exist_ok=True)
@@ -238,14 +237,18 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                     if sequence_length == 1:
                         # split the content, add to a set, ignore small (== slow) tokens
                         content_split = filter(lambda x: len(x) > 1, rule_content.split())
-                        content.update(content_split)
+                        content = list(set(content_split))
                     else:
                         # split the content and use a sliding window so there is always
                         # some overlap between the strings being added.
                         content_split = rule_content.split()
                         window = 0
+                        content_tokens_seen = set()
                         while True:
-                            content.add(" ".join(content_split[window:window+sequence_length]))
+                            content_token = " ".join(content_split[window:window+sequence_length])
+                            if content_token not in content_tokens_seen:
+                                content.append(content_token)
+                                content_tokens_seen.add(content_token)
                             window += sequence_length
                             if window >= len(content_split):
                                 break
@@ -360,7 +363,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                         required_phrases.add(" ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens)))
                 for sequence_length in sequence_lengths:
                     # store the token sequences
-                    content = set()
+                    content = []
 
                     rules_output_directory = licenses_output_base_directory / content_type / str(sequence_length)
                     rules_output_directory.mkdir(parents=True, exist_ok=True)
@@ -370,14 +373,18 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                     if sequence_length == 1:
                         # split the content, add to a set, ignore small (== slow) tokens
                         content_split = filter(lambda x: len(x) > 1, rule_content.split())
-                        content.update(content_split)
+                        content = list(set(content_split))
                     else:
                         # split the content and use a sliding window so there is always
                         # some overlap between the strings being added.
                         content_split = rule_content.split()
                         window = 0
+                        content_tokens_seen = set()
                         while True:
-                            content.add(" ".join(content_split[window:window+sequence_length]))
+                            content_token = " ".join(content_split[window:window+sequence_length])
+                            if content_token not in content_tokens_seen:
+                                content.append(content_token)
+                                content_tokens_seen.add(content_token)
                             window += sequence_length
                             if window >= len(content_split):
                                 break
