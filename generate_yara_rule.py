@@ -192,12 +192,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             contents = {}
 
             # check if there are "required phrases" in the content
-            required_phrases = set()
+            required_phrases_not_cleaned = set()
             if '{{' in rule.content and '}}' in rule.content:
                 content_split = rule.content.split('{{')
                 for c in content_split:
                     if '}}' in c:
-                        required_phrases.add(c.split('}}')[0])
+                        required_phrases_not_cleaned.add(c.split('}}')[0])
 
                 # remove the "required phrases" indicators from the content
                 rule_content = rule.content.replace('{{', '')
@@ -218,6 +218,14 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             for content_type, rule_content in contents.items():
                 if not rule_content.strip():
                     continue
+                required_phrases = set()
+                if content_type == 'normal':
+                    for c in required_phrases_not_cleaned:
+                        content_tokens = c.split()
+                        required_phrases.add(" ".join(content_tokens))
+                elif content_type == 'cleaned':
+                    for c in required_phrases_not_cleaned:
+                        content_tokens = c.lower().split()
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = set()
@@ -314,12 +322,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             license_hashes = {}
 
             # check if there are "required phrases" in the content
-            required_phrases = set()
+            required_phrases_not_cleaned = set()
             if '{{' in rule.content and '}}' in rule.content:
                 content_split = rule.content.split('{{')
                 for c in content_split:
                     if '}}' in c:
-                        required_phrases.add(c.split('}}')[0])
+                        required_phrases_not_cleaned.add(c.split('}}')[0])
 
                 # remove the "required phrases" indicators from the content
                 rule_content = rule.content.replace('{{', '')
@@ -342,6 +350,15 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             for content_type, rule_content in contents.items():
                 if not rule_content.strip():
                     continue
+                required_phrases = set()
+                if content_type == 'normal':
+                    for c in required_phrases_not_cleaned:
+                        content_tokens = c.split()
+                        required_phrases.add(" ".join(content_tokens))
+                elif content_type == 'cleaned':
+                    for c in required_phrases_not_cleaned:
+                        content_tokens = c.lower().split()
+                        required_phrases.add(" ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens)))
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = set()
