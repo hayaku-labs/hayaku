@@ -17,16 +17,31 @@ import yara
 
 STRIP_CHARS = string.punctuation.replace('+', '')
 
+def report(report_queue, result_directory):
+    '''Get YARA matches and write results to a file'''
+    pass
+
+def match_yara(scan_queue, report_queue):
+    pass
+
 @click.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
               type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--out-directory', '-o', required=True, help='Output directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
               type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
+              help='Number of jobs running simultaneously')
 @click.option('--verbose', '-v', is_flag=True)
-def main(input_directory, rules_file, verbose):
+def main(input_directory, out_directory, rules_file, jobs, verbose):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    if not out_directory.is_dir():
+        print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
     # try to load the rules with YARA
@@ -54,6 +69,21 @@ def main(input_directory, rules_file, verbose):
         licenses_meta = json.load(json_file)
     with open(json_directory / 'rules_meta.json') as json_file:
         rules_meta = json.load(json_file)
+
+    # create several queues, depending on the number of processes
+    scan_manager = multiprocessing.Manager()
+
+    scan_queue = scan_manager.Queue(maxsize=0)
+    report_queue = scan_manager.Queue(maxsize=0)
+    process_pool = []
+
+    # add the process for the reporting queue
+    p = multiprocessing.Process(target=report, args=(report_queue, out_directory))
+    process_pool.append(p)
+
+    for i in range(0, jobs):
+        p = multiprocessing.Process(target=match_yara, args=(scan_queue, report_queue))
+        process_pool.append(p)
 
     # now walk the input directory, and scan each file. This will later be
     # turned into a proper multiprocessed version with a queue
