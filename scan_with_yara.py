@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import hashlib
+import json
 import multiprocessing
 import os
 import pathlib
@@ -17,7 +18,7 @@ import yara
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
-              type=click.Path(exists=True))
+              type=click.Path(exists=True, path_type=pathlib.Path))
 def main(input_directory, rules_file):
     # should be a real directory
     if not input_directory.is_dir():
@@ -26,11 +27,29 @@ def main(input_directory, rules_file):
 
     # try to load the rules with YARA
     try:
-        rules = yara.load(rules_file)
+        rules = yara.load(str(rules_file))
     except yara.Error as e:
         print(e, file=sys.stderr)
         sys.exit(1)
 
+    # load the JSON metadata, from the same directory
+    # as the YARA compiled rules
+    json_directory = rules_file.parent
+    if not (json_directory / 'licenses_meta.json').exists():
+        print("Licenses meta data JSON not found", file=sys.stderr)
+        sys.exit(1)
+    if not (json_directory / 'rules_meta.json').exists():
+        print("Rules meta data JSON not found", file=sys.stderr)
+        sys.exit(1)
+
+    with open(json_directory / 'licenses_meta.json') as json_file:
+        licenses_meta = json.load(json_file)
+    with open(json_directory / 'rules_meta.json') as json_file:
+        rules_meta = json.load(json_file)
+
+    matches = rules.match(str(input_directory / 'LICENSE'))
+    for m in matches:
+        print(m.meta)
 
 if __name__ == "__main__":
     main()
