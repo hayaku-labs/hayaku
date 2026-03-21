@@ -69,15 +69,15 @@ def main(input_directory, rules_file, verbose):
                     # compute the hash of the file, so data
                     # can be cached for later use
                     file_hash = hashlib.sha256(file_content).hexdigest()
+                    if rule_type == 'normal':
+                        tokens = file_content.decode().split()
+                        content = " ".join(tokens)
+                    elif rule_type == 'cleaned':
+                        tokens = file_content.lower().decode().split()
+                        content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
                 except Exception as e:
                     print(f"Could not process {directory / f}: {e}", file=sys.stderr)
                     continue
-                if rule_type == 'normal':
-                    tokens = file_content.decode().split()
-                    content = " ".join(tokens)
-                elif rule_type == 'cleaned':
-                    tokens = file_content.lower().decode().split()
-                    content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
 
                 matches = rules.match(data=content, timeout=60)
                 if matches:
