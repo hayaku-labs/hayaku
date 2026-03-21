@@ -15,6 +15,22 @@ results might not be 100% accurate, but where a lot of information would be
 available very quickly and where a "deep scan" can be performed as a background
 job in a CI/CD system (for example).
 
+# QUICK START
+
+1. install Python packages `click`, `python-frontmatter` and `yara-python`
+1. make a Git clone of scancode-toolkit (for example in `~git/`) and determine
+   the Git hash of the latest commit
+1. create a directory to store rules (for example `/tmp/rules` )
+1. run:
+
+```console
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 10 -s 12
+```
+or any other token sequence length.
+
+Now the rules have been generated for use with YARA and are available in
+`/tmp/rules`.
+
 # YARA
 
 [YARA][yara] is a rule engine used in malware detection. It has become an
@@ -37,6 +53,7 @@ Furthermore, a few Python dependencies need to be installed:
 
 1. `click`
 1. `python-frontmatter`
+1. `yara-python`
 
 as well as `yarac` (the YARA compiler) to compile the rules into a binary
 rule set that YARA can use, making, although this is entirely optional
