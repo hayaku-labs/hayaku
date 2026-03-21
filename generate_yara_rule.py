@@ -39,6 +39,7 @@ def write_file(out_name, required_phrases, content, meta,
         for (k, v) in meta.items():
             yara_file.write(f'        {k} = "{v}"\n')
         yara_file.write(f'        sequence = {sequence_length}\n')
+        yara_file.write(f'        size = {file_size}\n')
 
         # then the strings from the content
         yara_file.write('\n    strings:\n\n')
