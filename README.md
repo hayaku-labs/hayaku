@@ -198,11 +198,11 @@ normal_14.yara
 normal_7.yara
 normal_9.yara
 ```
+
 When compiling rules using `yarac` only one of these files should be used. When
 loading multiple rule sets (either as source or binary) in a program they
 should be loaded in their own namespace (see YARA documentation on how to do
 that) as otherwise there will be rule name clashes.
-
 
 # (optional) Compile YARA rules into a YARA binary rules object
 
@@ -275,6 +275,25 @@ Another step would be to pre-process the input:
   comments
 
 or a combination of these things.
+
+## Token sequences
+
+License texts and rules are split into token sequences, after being cleaned
+up a bit. The default is 1 which means that every word will be a separate
+sequence (after filtering very small words). This setting is not an optimal
+setting because it will take a lot of time for scanning: the more strings
+YARA has to match, the slower it gets, and the bigger the rules get (which
+has a performance impact).
+
+Because currently all matches are exact matches the bigger the sequence
+length, the faster the program is: the difference between sequence length
+9 and 20 can be a factor 3.
+
+By default there is a 1 token overlap between the different strings in the
+token sequences. This can be changed when generating the rules. Because
+currently all matches are actually exact matches (there is no mechanism to
+do partial matches or fuzzy matches) it probably doesn't hurt to have no
+overlap at all.
 
 ## Caching data
 
