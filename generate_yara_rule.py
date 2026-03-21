@@ -260,7 +260,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
 
                         # write the YARA rule file
                         meta = {
-                                'expression': rule.metadata['license_expression'],
                                 'original': pathlib.Path(f).stem,
                                 'type': content_type
                                }
