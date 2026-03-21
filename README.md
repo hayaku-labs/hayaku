@@ -31,6 +31,14 @@ or any other token sequence length.
 Now the rules have been generated for use with YARA and are available in
 `/tmp/rules`.
 
+1. unpack a copy of BusyBox 1.37.0 in `/tmp`
+1. create a directory `/tmp/out`
+1. run:
+
+```console
+$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_11.yarac --jobs=8 -o /tmp/out
+```
+
 # YARA
 
 [YARA][yara] is a rule engine used in malware detection. It has become an
@@ -205,7 +213,7 @@ $ file /tmp/normal_9.yarac
 /tmp/normal_9.yarac: YARA 3.x compiled rule set development version 00
 ```
 
-# Running yara
+# Using the YARA rules
 
 There are several options to use the YARA rules. The first is to use the
 `yara` tool itself. For example to scan an unpacked BusyBox 1.37.0 archive
@@ -219,7 +227,13 @@ Reporting of `yara` is very terse, even when using several of the commandline
 options. Results are also suboptimal as all preprocessing steps that were
 done on the rule creation side are not done by `yara`, meaning classifications
 can be wrong, or licenses can be missed. It's better to use the wrapper script
-called *TODO*.
+called `scan_with_yara.py`.
+
+For example:
+
+```
+$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_9.yarac --jobs=8 -o /tmp/out
+```
 
 # Shortcomings and remedies
 
