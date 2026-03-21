@@ -17,7 +17,7 @@ import yara
 STRIP_CHARS = string.punctuation.replace('+', '')
 SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
 
-def report(report_queue, result_directory, verbose):
+def report(report_queue, result_directory, licenses_meta, rules_meta, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
         success, source_file, file_hash, matches = report_queue.get()
@@ -28,6 +28,7 @@ def report(report_queue, result_directory, verbose):
 
         if verbose:
             print(f"Match found for {source_file}")
+            sys.stdout.flush()
 
         # collect byte ranges for the matches
         # to weed out overlapping matches.
@@ -49,8 +50,8 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
         # skip some known extensions, mostly archives
         if source_file.suffix.lower() in SKIP_EXTENSIONS:
-            scan_queue.task_done()
             report_queue.put((False, source_file, '', 'skipped'))
+            scan_queue.task_done()
             continue
 
         # first clean the content, similar as for the rules
@@ -59,6 +60,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
             # compute the hash of the file, so data
             # can be cached for later use
             file_hash = hashlib.sha256(file_content).hexdigest()
+
             try:
                 # TODO: extract comments from files based on extension
                 # and scan those instead.
@@ -77,6 +79,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
                 continue
 
             matches = rules.match(data=content, timeout=60)
+
             if matches:
                 # YARA match objects cannot be pickled, so first rework to a regular dict
                 # https://github.com/VirusTotal/yara-python/issues/84
@@ -113,8 +116,6 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
                 report_queue.put((True, source_file, file_hash, matches_cleaned))
         scan_queue.task_done()
 
-
-    pass
 
 @click.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
@@ -170,7 +171,8 @@ def main(input_directory, out_directory, rules_file, jobs, verbose):
     process_pool = []
 
     # add the process for the reporting queue
-    p = multiprocessing.Process(target=report, args=(report_queue, out_directory, verbose))
+    p = multiprocessing.Process(target=report, args=(report_queue, out_directory,
+                                                     licenses_meta, rules_meta, verbose))
     process_pool.append(p)
 
     comments_only = False
