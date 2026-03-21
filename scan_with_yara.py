@@ -19,7 +19,8 @@ import yara
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
               type=click.Path(exists=True, path_type=pathlib.Path))
-def main(input_directory, rules_file):
+@click.option('--verbose', '-v', is_flag=True)
+def main(input_directory, rules_file, verbose):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -47,9 +48,16 @@ def main(input_directory, rules_file):
     with open(json_directory / 'rules_meta.json') as json_file:
         rules_meta = json.load(json_file)
 
-    matches = rules.match(str(input_directory / 'LICENSE'))
-    for m in matches:
-        print(m.meta)
+    # now walk the input directory, and scan each file. This will later be
+    # turned into a proper multiprocessed version with a queue
+    for directory, _, files in input_directory.walk():
+        for f in sorted(files):
+            if verbose:
+                print(f"Processing {directory / f}")
+
+            matches = rules.match(str(directory / f))
+            for m in matches:
+                print(m.meta)
 
 if __name__ == "__main__":
     main()
