@@ -9,10 +9,13 @@ import json
 import multiprocessing
 import os
 import pathlib
+import string
 import sys
 
 import click
 import yara
+
+STRIP_CHARS = string.punctuation.replace('+', '')
 
 @click.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
@@ -59,9 +62,29 @@ def main(input_directory, rules_file, verbose):
             if verbose:
                 print(f"Processing {directory / f}")
 
-            matches = rules.match(str(directory / f))
-            for m in matches:
-                print(m.meta)
+            # first clean the content, similar as for the rules
+            with open(directory / f, 'r') as infile:
+                try:
+                    file_content = infile.read()
+                    # compute the hash of the file, so data
+                    # can be cached for later use
+                    file_hash = hashlib.sha256(file_content.encode()).hexdigest()
+                except Exception as e:
+                    print(f"Could not process {directory / f}: {e}", file=sys.stderr)
+                    continue
+                if rule_type == 'normal':
+                    tokens = file_content.split()
+                    content = " ".join(tokens)
+                elif rule_type == 'cleaned':
+                    tokens = file_content.lower().split()
+                    content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+
+                matches = rules.match(data=content, timeout=60)
+                if matches:
+                    if verbose:
+                        print(f"Match found for {directory / f}")
+                for m in matches:
+                    print(m.meta)
 
 if __name__ == "__main__":
     main()
