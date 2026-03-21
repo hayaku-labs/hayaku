@@ -33,6 +33,10 @@ def main(input_directory, rules_file, verbose):
         print(e, file=sys.stderr)
         sys.exit(1)
 
+    for r in rules:
+        rule_type = r.meta['type']
+        break
+
     # load the JSON metadata, from the same directory
     # as the YARA compiled rules
     json_directory = rules_file.parent
