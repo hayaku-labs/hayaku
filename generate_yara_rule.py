@@ -5,12 +5,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import hashlib
+import os
 import pathlib
 import string
 import sys
 
 import click
 import frontmatter
+import yara
 
 # YARA escape sequences
 ESCAPE = str.maketrans({'"': '\\"',
@@ -382,6 +384,20 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             with open(top_level_file, 'w') as top_level:
                 top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
                 top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
+
+            # compile each rule set
+            cwd = os.getcwd()
+
+            # change to the rules directory to make sure
+            # that the include statements work
+            os.chdir(output_directory)
+            with open(top_level_file, 'r') as top_level:
+                rules = yara.compile(file=top_level)
+            os.chdir(cwd)
+
+            # save the compiled rules
+            out_file = output_directory / f'{content_type}_{sequence_length}.yarac'
+            rules.save(str(out_file))
 
     # now write some metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later.

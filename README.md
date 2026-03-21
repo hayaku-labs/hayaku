@@ -120,8 +120,15 @@ program creates two sets of YARA files for every token sequence length:
    converted to lower case characters. This is similar to what ScanCode
    Toolkit does
 
-When scanning files the input files should be processed in identical fashion.
-It is recommended to use the "cleaned" version using the wrapper script.
+After generating the rules the program compiles the YARA rule files into a
+binary YARA object, making scanning more efficient. Manually compiling rules
+is not necessary and entirely optional (but possible).
+
+Important: when scanning files the input files should be processed in identical
+fashion. It is recommended to use the "cleaned" version using the wrapper
+script.
+
+## YARA result files locations
 
 At the top level directories `rules` and `licenses` there are YARA files that
 include all the other files for each set of YARA files generated. For the above
@@ -164,10 +171,11 @@ loading multiple rule sets (either as source or binary) in a program they
 should be loaded in their own namespace (see YARA documentation on how to do
 that) as otherwise there will be rule name clashes.
 
-# Compile YARA rules into a YARA binary rules object
 
-Using the `yarac` command the YARA rule files can be compiled into a binary
-YARA object, making it more efficient. For example:
+# (optional) Compile YARA rules into a YARA binary rules object
+
+Although the program already saves the compiled rules to an output file they
+can also be compiled manually using the `yarac` command. For example:
 
 ```console
 $ yarac /tmp/rules/normal_9.yara /tmp/normal_9.yarac
