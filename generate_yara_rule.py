@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import hashlib
+import json
 import os
 import pathlib
 import string
@@ -142,6 +143,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
             top_level_file.unlink(missing_ok=True)
 
+    # store the metadata of the licenses, dump to JSON later
+    licenses_meta = {}
+    rules_meta = {}
+
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
         for f in sorted(files):
@@ -160,6 +165,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             if 'is_false_positive' in rule:
                 if rule['is_false_positive']:
                     continue
+
+            rules_meta[pathlib.Path(f).stem] = rule.metadata
 
             # first clean up the rule name: no strange characters
             # and don't start the rule name with an integer, so always
@@ -275,6 +282,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             if 'is_deprecated' in rule:
                 if rule['is_deprecated']:
                     continue
+
+            licenses_meta[pathlib.Path(f).stem] = rule.metadata
 
             # first clean up the rule name: no strange characters
             # and don't start the rule name with an integer, so always
@@ -399,8 +408,13 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             out_file = output_directory / f'{content_type}_{sequence_length}.yarac'
             rules.save(str(out_file))
 
-    # now write some metadata from the rules and licenses to JSON files
-    # so this information can be easily reused by other tools later.
+    # now write the metadata from the rules and licenses to JSON files
+    # so this information can be easily reused by other tools later
+    # without needing access to the full ScanCode Toolkit license database
+    with open(output_directory / 'rules_meta.json', 'w') as out:
+        json.dump(rules_meta, out, indent=4)
+    with open(output_directory / 'licenses_meta.json', 'w') as out:
+        json.dump(licenses_meta, out, indent=4)
 
 if __name__ == "__main__":
     main()
