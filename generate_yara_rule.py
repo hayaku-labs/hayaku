@@ -26,10 +26,10 @@ CONTENT_TYPES = ['cleaned', 'normal']
 
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
-               file_size):
+               tag, file_size):
     with open(out_name, 'w') as yara_file:
         # first the rule name, with a tag
-        yara_file.write(f'rule {rule_name}: license\n')
+        yara_file.write(f'rule {rule_name}: {tag}\n')
 
         # then create the metadata section
         yara_file.write("{")
@@ -264,7 +264,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   len(rule_content))
+                                   'license', len(rule_content))
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
@@ -396,7 +396,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   len(rule_content))
+                                   'license', len(rule_content))
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
