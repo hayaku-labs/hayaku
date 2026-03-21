@@ -98,12 +98,14 @@ the {{GNU General Public License}}
 into:
 
 ```
-rule _gpl_226: license
+rule rule_gpl_226: license
 {
     meta:
         expression = "gpl-1.0-plus"
-        git = "316ce597fb"
+        git = "7dbb3c7ac2"
         original = "gpl_226"
+        type = "normal"
+        sequence = 7
 
     strings:
 
@@ -114,6 +116,7 @@ rule _gpl_226: license
         $string4 = "the terms of the GNU General Public" fullword
 
     condition:
+        filesize >= 108 and
         all of ($required*) and all of ($string*)
 }
 ```
