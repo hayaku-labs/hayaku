@@ -26,7 +26,7 @@ CONTENT_TYPES = ['cleaned', 'normal']
 
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
-               tag, file_size):
+               tag, file_size, token_overlap):
     with open(out_name, 'w') as yara_file:
         # first the rule name, with a tag
         yara_file.write(f'rule {rule_name}: {tag}\n')
@@ -38,6 +38,7 @@ def write_file(out_name, required_phrases, content, meta,
         yara_file.write('\n    meta:\n')
         for (k, v) in meta.items():
             yara_file.write(f'        {k} = "{v}"\n')
+        yara_file.write(f'        overlap = {token_overlap}\n')
         yara_file.write(f'        sequence = {sequence_length}\n')
         yara_file.write(f'        size = {file_size}\n')
 
@@ -275,7 +276,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_rule', len(rule_content))
+                                   'from_rule', len(rule_content), token_overlap)
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
@@ -411,7 +412,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_license', len(rule_content))
+                                   'from_license', len(rule_content), token_overlap)
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
