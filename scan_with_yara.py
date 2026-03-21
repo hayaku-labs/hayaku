@@ -7,7 +7,6 @@
 import hashlib
 import json
 import multiprocessing
-import os
 import pathlib
 import string
 import sys
@@ -16,12 +15,105 @@ import click
 import yara
 
 STRIP_CHARS = string.punctuation.replace('+', '')
+SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
 
-def report(report_queue, result_directory):
+def report(report_queue, result_directory, verbose):
     '''Get YARA matches and write results to a file'''
-    pass
+    while True:
+        success, source_file, file_hash, matches = report_queue.get()
+        if not success:
+            print(f"Could not process {source_file}: {matches}", file=sys.stderr)
+            report_queue.task_done()
+            continue
 
-def match_yara(scan_queue, report_queue):
+        if verbose:
+            print(f"Match found for {source_file}")
+
+        # collect byte ranges for the matches
+        # to weed out overlapping matches.
+        byte_ranges = []
+        counter = 0
+        for m in matches:
+            total_match_length = 0
+            print(m['meta']['original'])
+            for s in m['strings']:
+                print(counter, s['instances'])
+            counter += 1
+        report_queue.task_done()
+
+
+def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
+    '''Match a single file with YARA rules, after optional filtering'''
+    while True:
+        source_file = scan_queue.get()
+
+        # skip some known extensions, mostly archives
+        if source_file.suffix.lower() in SKIP_EXTENSIONS:
+            scan_queue.task_done()
+            report_queue.put((False, source_file, '', 'skipped'))
+            continue
+
+        # first clean the content, similar as for the rules
+        with open(source_file, 'rb') as infile:
+            file_content = infile.read()
+            # compute the hash of the file, so data
+            # can be cached for later use
+            file_hash = hashlib.sha256(file_content).hexdigest()
+            try:
+                # TODO: extract comments from files based on extension
+                # and scan those instead.
+                if comments_only:
+                    pass
+
+                if rule_type == 'normal':
+                    tokens = file_content.decode().split()
+                    content = " ".join(tokens)
+                elif rule_type == 'cleaned':
+                    tokens = file_content.lower().decode().split()
+                    content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+            except Exception as e:
+                report_queue.put((False, source_file, file_hash, e))
+                scan_queue.task_done()
+                continue
+
+            matches = rules.match(data=content, timeout=60)
+            if matches:
+                # YARA match objects cannot be pickled, so first rework to a regular dict
+                # https://github.com/VirusTotal/yara-python/issues/84
+                matches_cleaned = []
+                for m in matches:
+                    match_object = {}
+                    match_object['rule'] = m.rule
+                    match_object['namespace'] = m.namespace
+                    match_object['tags'] = m.tags
+                    match_object['meta'] = m.meta
+
+                    matched_strings = []
+                    for s in m.strings:
+                        matched_string = {}
+                        matched_string['identifier'] = s.identifier
+                        instances = []
+                        for i in s.instances:
+                            instance = {}
+                            instance['matched_data'] = i.matched_data
+                            instance['matched_length'] = i.matched_length
+                            instance['offset'] = i.offset
+                            # instance['plaintext'] = i.plaintext()
+                            # XOR stuff is not interesting, so skip
+                            # instance['xor_key'] = i.xor_key
+                            instances.append(instance)
+
+                        matched_string['instances'] = instances
+                        # XOR stuff is not interesting, so skip
+                        # matched_string['is_xor'] = s.is_xor
+                        matched_strings.append(matched_string)
+
+                    match_object['strings'] = matched_strings
+                    matches_cleaned.append(match_object)
+                report_queue.put((True, source_file, file_hash, matches_cleaned))
+        scan_queue.task_done()
+
+
     pass
 
 @click.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
@@ -78,43 +170,32 @@ def main(input_directory, out_directory, rules_file, jobs, verbose):
     process_pool = []
 
     # add the process for the reporting queue
-    p = multiprocessing.Process(target=report, args=(report_queue, out_directory))
+    p = multiprocessing.Process(target=report, args=(report_queue, out_directory, verbose))
     process_pool.append(p)
 
+    comments_only = False
+
     for i in range(0, jobs):
-        p = multiprocessing.Process(target=match_yara, args=(scan_queue, report_queue))
+        p = multiprocessing.Process(target=match_yara,
+                args=(scan_queue, report_queue, rules, rule_type, comments_only))
         process_pool.append(p)
+
+    for p in process_pool:
+        p.start()
 
     # now walk the input directory, and scan each file. This will later be
     # turned into a proper multiprocessed version with a queue
     for directory, _, files in input_directory.walk():
         for f in sorted(files):
-            if verbose:
-                print(f"Processing {directory / f}")
+            # add files to the queue
+            scan_queue.put(directory / f)
 
-            # first clean the content, similar as for the rules
-            with open(directory / f, 'rb') as infile:
-                try:
-                    file_content = infile.read()
-                    # compute the hash of the file, so data
-                    # can be cached for later use
-                    file_hash = hashlib.sha256(file_content).hexdigest()
-                    if rule_type == 'normal':
-                        tokens = file_content.decode().split()
-                        content = " ".join(tokens)
-                    elif rule_type == 'cleaned':
-                        tokens = file_content.lower().decode().split()
-                        content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
-                except Exception as e:
-                    print(f"Could not process {directory / f}: {e}", file=sys.stderr)
-                    continue
+    scan_queue.join()
+    report_queue.join()
 
-                matches = rules.match(data=content, timeout=60)
-                if matches:
-                    if verbose:
-                        print(f"Match found for {directory / f}")
-                for m in matches:
-                    print(m.meta)
+    # finally terminate all the processes
+    for p in process_pool:
+        p.terminate()
 
 if __name__ == "__main__":
     main()
