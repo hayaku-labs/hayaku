@@ -234,7 +234,7 @@ called `scan_with_yara.py`.
 
 For example:
 
-```
+```console
 $ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_9.yarac --jobs=8 -o /tmp/out
 ```
 
