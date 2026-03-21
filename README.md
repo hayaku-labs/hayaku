@@ -80,8 +80,9 @@ $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ 
 
 This creates a set of license files from the ScanCode Toolkit rule files. The
 rule files are parsed, and the contents are translated into YARA rule files.
-The Git hash will be stored in the YARA rule files in abbreviated form so it is
-easier to find from which version of ScanCode Toolkit the rules are.
+The Git hash will be stored in abbreviated form in the license and rule
+metadata that are stored with the YARA rules so it is easier to find from which
+version of ScanCode Toolkit the rules are.
 
 As an example, `gpl_226.RULE` will be turned from:
 
@@ -103,7 +104,6 @@ rule rule_gpl_226: license
 {
     meta:
         expression = "gpl-1.0-plus"
-        git = "7dbb3c7ac2"
         original = "gpl_226"
         type = "normal"
         sequence = 7

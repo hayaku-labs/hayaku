@@ -144,8 +144,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
             top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
-    licenses_meta = {}
-    rules_meta = {}
+    licenses_meta = {'git': git_revision, 'licenses': {}}
+    rules_meta = {'git': git_revision, 'rules': {}}
 
     # walk the rules directory to look for RULE files
     for directory, _, files in rule_directory.walk():
@@ -166,7 +166,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                 if rule['is_false_positive']:
                     continue
 
-            rules_meta[pathlib.Path(f).stem] = rule.metadata
+            rules_meta['rules'][pathlib.Path(f).stem] = rule.metadata
 
             # first clean up the rule name: no strange characters
             # and don't start the rule name with an integer, so always
@@ -258,7 +258,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                         # write the YARA rule file
                         meta = {
                                 'expression': rule.metadata['license_expression'],
-                                'git': git_revision,
                                 'original': pathlib.Path(f).stem,
                                 'type': content_type
                                }
@@ -291,7 +290,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                 if rule['is_deprecated']:
                     continue
 
-            licenses_meta[pathlib.Path(f).stem] = rule.metadata
+            licenses_meta['licenses'][pathlib.Path(f).stem] = rule.metadata
 
             # first clean up the rule name: no strange characters
             # and don't start the rule name with an integer, so always
@@ -391,7 +390,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths):
                         # write the YARA rule file
                         meta = {
                                 'key': rule.metadata['key'],
-                                'git': git_revision,
                                 'original': pathlib.Path(f).stem,
                                 'type': content_type,
                                }
