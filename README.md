@@ -38,6 +38,7 @@ Now the rules have been generated for use with YARA and are available in
 ```console
 $ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_11.yarac --jobs=8 -o /tmp/out
 ```
+The "cleaned" version of the rule sets should be used.
 
 # YARA
 
@@ -257,17 +258,25 @@ produces.
 
 This can be remedied by not ignoring the word order, for example by doing a
 different tokenization (longer word token sequences) such as splitting on every
-fourth or fifth word.
+fourth or fifth word. This is what the "token sequence" parameter is for. The
+challenge is finding the right token sequence length that gives the best
+performance and results.
 
 Another step would be to pre-process the input:
 
-* removing punctuation and squashing extra whitespace before matching
-  (ScanCode Toolkit already [seems to be doing this][scancode_issue_4843])
+* removing punctuation and squashing extra whitespace before matching.
+  ScanCode Toolkit [does this][scancode_issue_4843] and the "cleaned" version
+  of the YARA rules does as well
 * extracting comments from source code files (might require some light parsing
   for different programming languages) and only matching on the extracted
   comments
 
 or a combination of these things.
+
+## Caching data
+
+Reusing previous data is something that Scancode Toolkit currently does not
+do. This should be an easy win.
 
 [yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
