@@ -274,7 +274,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'license', len(rule_content))
+                                   'from_rule', len(rule_content))
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
@@ -410,7 +410,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'license', len(rule_content))
+                                   'from_license', len(rule_content))
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
