@@ -41,6 +41,19 @@ def report(report_queue, input_directory, result_directory,
             print(f"Match found for {source_file}")
             sys.stdout.flush()
 
+        # create a report similar to ScanCode Toolkit
+        # for a single file.
+        #
+        # Differences:
+        #
+        # * no 'path', as the file name might be different in different
+        #   packages, while the contents of the file are the exact same.
+        license_report = {'type': 'file'}
+
+        # as multiple licenses can be found and need to be reported
+        # keep track of whatever was found.
+        license_detections = []
+
         # collect byte ranges for the matches
         # to weed out overlapping matches and to stitch
         # strings together to see what was matched.
@@ -49,6 +62,7 @@ def report(report_queue, input_directory, result_directory,
         for m in matches:
             total_match_length = 0
             matched_rule = m['meta']['original']
+            license_detection = {}
 
             # search for the license metadata depending on the tag
             # recorded in the match. Each rule has an associated tag.
@@ -57,37 +71,34 @@ def report(report_queue, input_directory, result_directory,
                 # and then the corresponding license information in the license metadata.
                 license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
 
-                # Some extra parsing might be needed
-                # as in the case of an AND or OR there are actually multiple
-                # licenses that need to be looked up and that need to be AND'ed
-                # or OR'ed together back again to emulate license_expression_spdx
-                # from the ScanCode Toolkit report.
+                # Some extra parsing might be needed as in the case of an AND
+                # or OR there are actually multiple licenses that need to be looked
+                # up and that need to be AND'ed or OR'ed together back again to
+                # emulate license_expression_spdx from the ScanCode Toolkit report.
                 #
                 # These can be quite difficult, example:
                 #
                 # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
-                #matched_license = licenses_meta['licenses'][license_for_rule]
+                if not ('AND' in license_for_rule or 'OR' in license_for_rule or 'WITH' in license_for_rule):
+                    matched_license = licenses_meta['licenses'][license_for_rule]
+                    license_detection['license_expression'] = matched_license['key']
+                    license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
             elif 'from_license' in m['tags']:
-                #matched_license = licenses_meta['licenses'][matched_rule]
-                pass
+                matched_license = licenses_meta['licenses'][matched_rule]
+                license_detection['license_expression'] = matched_license['key']
+                license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
             for s in m['strings']:
                 #print(counter, s['instances'])
                 pass
             counter += 1
+            license_detections.append(license_detection)
 
-        # create a report similar to ScanCode Toolkit
-        # for a single file.
-        #
-        # Differences:
-        #
-        # * no 'path', as the file name might be different in different
-        #   packages, while the contents of the file are the exact same.
-        report = {'type': 'file'}
+        license_report['license_detections'] = license_detections
 
         # write results as JSON
         report_file = result_directory / 'sha256' / f'{file_hash}.json'
         with open(report_file, 'w') as outfile:
-            json.dump(report, outfile)
+            json.dump(license_report, outfile, indent=4)
 
         # symlink the results
         rel_path = source_file.relative_to(input_directory)
