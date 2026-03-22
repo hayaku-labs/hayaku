@@ -24,7 +24,7 @@ job in a CI/CD system (for example).
 1. run:
 
 ```console
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 7 -s 9 -s 10 -s 11 -s 12
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 21 -s 22 -s 23 -s 24 -t 0
 ```
 or any other token sequence length. This will take a few minutes.
 
@@ -36,7 +36,7 @@ Now the rules have been generated for use with YARA and are available in
 1. run:
 
 ```console
-$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_11.yarac --jobs=8 -o /tmp/out
+$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out
 ```
 The "cleaned" version of the rule sets should be used.
 
@@ -84,7 +84,8 @@ The Git hash will be stored in abbreviated form in the license and rule
 metadata that are stored with the YARA rules so it is easier to find from which
 version of ScanCode Toolkit the rules are.
 
-As an example, `gpl_226.RULE` will be turned from:
+As an example, using a token sequence size of 7 and a token overlap of 1 (the
+default) `gpl_226.RULE` will be turned from:
 
 ```
 ---
@@ -100,25 +101,25 @@ the {{GNU General Public License}}
 into:
 
 ```
-rule rule_gpl_226: license
+rule rule_gpl_226: from_rule
 {
     meta:
-        expression = "gpl-1.0-plus"
         original = "gpl_226"
-        type = "normal"
+        type = "cleaned"
+        overlap = 1
         sequence = 7
+        size = 107
 
     strings:
 
-        $required1 = "GNU General Public License" fullword
-        $string1 = "Public License" fullword
-        $string2 = "is free software you can redistribute it" fullword
-        $string3 = "it and or modify it under the" fullword
-        $string4 = "the terms of the GNU General Public" fullword
+        $string1 = "is free software you can redistribute it" fullword
+        $string2 = "it and or modify it under the" fullword
+        $string3 = "the terms of the gnu general public" fullword
+        $string4 = "public license" fullword
 
     condition:
-        filesize >= 108 and
-        all of ($required*) and all of ($string*)
+        filesize >= 107 and
+        all of ($string*)
 }
 ```
 
