@@ -17,6 +17,16 @@ import yara
 STRIP_CHARS = string.punctuation.replace('+', '')
 SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
 
+# Lots of encodings that the data can possibly be in. Use these
+# for decoding and translating into UTF-8. This is not guaranteed
+# to work, but it is better than nothing.
+ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
+             'jisx0213', 'iso2022_jp', 'iso2022_jp_1',
+             'iso2022_jp_2', 'iso2022_jp_2004', 'iso2022_jp_3',
+             'iso2022_jp_ext', 'iso2022_kr', 'shift_jis',
+             'shift_jis_2004', 'shift_jisx0213']
+
+
 def report(report_queue, result_directory, licenses_meta, rules_meta, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
@@ -65,21 +75,34 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
             # TODO: reuse results instead of rescanning
 
-            try:
-                # TODO: extract comments from files based on extension
-                # and scan the comments instead as that is the most likely
-                # place where license texts will be found.
-                if comments_only:
-                    pass
+            # TODO: extract comments from files based on extension
+            # and scan the comments instead as that is the most likely
+            # place where license texts will be found.
+            if comments_only:
+                pass
 
-                if rule_type == 'normal':
-                    tokens = file_content.decode().split()
-                    content = " ".join(tokens)
-                elif rule_type == 'cleaned':
-                    tokens = file_content.lower().decode().split()
-                    content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
-            except Exception as e:
-                report_queue.put((False, source_file, file_hash, e))
+            # Not all files are pure UTF-8 but might contain
+            # characters in other charset such as latin-1, so first
+            # decode properly.
+            # example: busybox-1.37.0/modutils/modutils-24.c
+            encoding_successful = False
+            for encoding in ENCODINGS:
+                try:
+                    if rule_type == 'normal':
+                        tokens = file_content.decode(encoding).split()
+                        encoding_successful = True
+                        content = " ".join(tokens)
+                    elif rule_type == 'cleaned':
+                        tokens = file_content.lower().decode(encoding).split()
+                        encoding_successful = True
+                        content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+                except UnicodeDecodeError:
+                    continue
+                if encoding_successful:
+                    break
+
+            if not encoding_successful:
+                report_queue.put((False, source_file, file_hash, "encoding failed"))
                 scan_queue.task_done()
                 continue
 
