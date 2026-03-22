@@ -48,12 +48,41 @@ def report(report_queue, input_directory, result_directory,
         counter = 0
         for m in matches:
             total_match_length = 0
-            print(m['meta']['original'])
+            matched_rule = m['meta']['original']
+
+            # search for the license metadata depending on the tag
+            # recorded in the match. Each rule has an associated tag.
+            if 'from_rule' in m['tags']:
+                # Rules need a double lookup: first the key in the rules metadata
+                # and then the corresponding license information in the license metadata.
+                license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
+
+                # Some extra parsing might be needed
+                # as in the case of an AND or OR there are actually multiple
+                # licenses that need to be looked up and that need to be AND'ed
+                # or OR'ed together back again to emulate license_expression_spdx
+                # from the ScanCode Toolkit report.
+                #
+                # These can be quite difficult, example:
+                #
+                # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
+                #matched_license = licenses_meta['licenses'][license_for_rule]
+            elif 'from_license' in m['tags']:
+                #matched_license = licenses_meta['licenses'][matched_rule]
+                pass
             for s in m['strings']:
-                print(counter, s['instances'])
+                #print(counter, s['instances'])
+                pass
             counter += 1
 
-        report = {}
+        # create a report similar to ScanCode Toolkit
+        # for a single file.
+        #
+        # Differences:
+        #
+        # * no 'path', as the file name might be different in different
+        #   packages, while the contents of the file are the exact same.
+        report = {'type': 'file'}
 
         # write results as JSON
         report_file = result_directory / 'sha256' / f'{file_hash}.json'
