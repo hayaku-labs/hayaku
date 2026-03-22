@@ -131,8 +131,10 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
+@click.option('--ignore-list', help='file with paths to ignore (one per line)',
+              type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--verbose', '-v', is_flag=True)
-def main(input_directory, out_directory, rules_file, jobs, verbose):
+def main(input_directory, out_directory, rules_file, jobs, ignore_list, verbose):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
