@@ -27,7 +27,8 @@ ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
              'shift_jis_2004', 'shift_jisx0213']
 
 
-def report(report_queue, result_directory, licenses_meta, rules_meta, verbose):
+def report(report_queue, input_directory, result_directory,
+           licenses_meta, rules_meta, purl, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
         success, source_file, file_hash, matches = report_queue.get()
@@ -51,6 +52,22 @@ def report(report_queue, result_directory, licenses_meta, rules_meta, verbose):
             for s in m['strings']:
                 print(counter, s['instances'])
             counter += 1
+
+        report = {}
+
+        # write results as JSON
+        report_file = result_directory / 'sha256' / f'{file_hash}.json'
+        with open(report_file, 'w') as outfile:
+            json.dump(report, outfile)
+
+        # symlink the results
+        rel_path = source_file.relative_to(input_directory)
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            (result_directory / 'purls' / purl / rel_path).symlink_to(report_file)
+        except FileExistsError:
+            pass
         report_queue.task_done()
 
 
@@ -156,8 +173,10 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
               help='Number of jobs running simultaneously')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--verbose', '-v', is_flag=True)
-def main(input_directory, out_directory, rules_file, jobs, ignore_list, verbose):
+def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, verbose):
+    '''Scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -177,6 +196,12 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, verbose)
     for r in rules:
         rule_type = r.meta['type']
         break
+
+    # create a tree structure for the output results
+    (out_directory / 'sha256').mkdir(exist_ok=True)
+
+    # TODO: validate and clean up the PURL before creating a directory
+    (out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
 
     # load the JSON metadata, from the same directory
     # as the YARA compiled rules
@@ -201,8 +226,8 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, verbose)
     process_pool = []
 
     # add the process for the reporting queue
-    p = multiprocessing.Process(target=report, args=(report_queue, out_directory,
-                                                     licenses_meta, rules_meta, verbose))
+    p = multiprocessing.Process(target=report, args=(report_queue, input_directory, out_directory,
+                                                     licenses_meta, rules_meta, purl, verbose))
     process_pool.append(p)
 
     comments_only = False

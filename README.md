@@ -36,9 +36,17 @@ Now the rules have been generated for use with YARA and are available in
 1. run:
 
 ```console
-$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out
+$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
-The "cleaned" version of the rule sets should be used.
+
+The "cleaned" version of the rule sets should always be used.
+
+Results will be in the output directory (`/tmp/output`). There are two views of
+the data:
+
+1. file level SHA256 to make reuse between packages easier
+1. same path as inside the archive that's scanned, in a directory with the
+   PURL name
 
 # YARA
 
