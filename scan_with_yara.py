@@ -32,7 +32,7 @@ def report(report_queue, input_directory, result_directory,
            licenses_meta, rules_meta, purl, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
-        success, source_file, file_hash, matches = report_queue.get()
+        success, source_file, file_hashes, matches = report_queue.get()
         if not success:
             print(f"Could not process {source_file}: {matches}", file=sys.stderr)
             report_queue.task_done()
@@ -61,7 +61,7 @@ def report(report_queue, input_directory, result_directory,
         license_report = {'type': 'file',
                           'token_sequence': matches[0]['meta']['sequence'],
                           'token_overlap': matches[0]['meta']['overlap'],
-                          'hashes': {'sha256': file_hash},
+                          'hashes': file_hashes,
                          }
 
         # as multiple licenses can be found and need to be reported
@@ -138,7 +138,7 @@ def report(report_queue, input_directory, result_directory,
         license_report['license_detections'] = license_detections
 
         # write results as JSON
-        report_file = result_directory / 'sha256' / f'{file_hash}.json'
+        report_file = result_directory / 'sha256' / f'{file_hashes['sha256']}.json'
         with open(report_file, 'w') as outfile:
             json.dump(license_report, outfile, indent=4)
 
@@ -170,7 +170,10 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
             # compute the hash of the file, so data
             # can be cached for later use
-            file_hash = hashlib.sha256(file_content).hexdigest()
+            file_hashes = {}
+            file_hashes['md5'] = hashlib.md5(file_content).hexdigest()
+            file_hashes['sha1'] = hashlib.sha1(file_content).hexdigest()
+            file_hashes['sha256'] = hashlib.sha256(file_content).hexdigest()
 
             # TODO: reuse results instead of rescanning
 
@@ -201,7 +204,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
                     break
 
             if not encoding_successful:
-                report_queue.put((False, source_file, file_hash, "encoding failed"))
+                report_queue.put((False, source_file, file_hashes, "encoding failed"))
                 scan_queue.task_done()
                 continue
 
@@ -240,7 +243,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
                     match_object['strings'] = matched_strings
                     matches_cleaned.append(match_object)
-                report_queue.put((True, source_file, file_hash, matches_cleaned))
+                report_queue.put((True, source_file, file_hashes, matches_cleaned))
         scan_queue.task_done()
 
 
