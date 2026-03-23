@@ -301,5 +301,22 @@ overlap at all.
 Reusing previous data is something that Scancode Toolkit currently does not
 do. This should be an easy win.
 
+# Reporting
+
+Differences with ScanCode Toolkit reports
+
+* no `path`: the file name might be different in different
+  packages, while the contents of the file are the exact same.
+  By tying it to a specific name it becomes harder to reuse the
+  results. The names should, of course, be in a report but that
+  information can and should be added at a higher level.
+* `token_sequence`: the token sequence length used during matching.
+  This value is included for debugging of results, or for verifying
+  if results should be reused or invalidated.
+* `token_overlap`: the token sequence overlap used during matching.
+  This value is included for debugging of reults, or for verifying
+  if results should be reused or invalidated.
+
+
 [yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
