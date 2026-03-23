@@ -47,9 +47,21 @@ def report(report_queue, input_directory, result_directory,
         #
         # Differences:
         #
-        # * no 'path', as the file name might be different in different
+        # * no 'path': the file name might be different in different
         #   packages, while the contents of the file are the exact same.
-        license_report = {'type': 'file'}
+        #   By tying it to a specific name it becomes harder to reuse the
+        #   results. The names should, of course, be in a report but that
+        #   information can and should be added at a higher level.
+        # * token_sequence: the token sequence length used during matching.
+        #   This value is included for debugging of results, or for verifying
+        #   if results should be reused or invalidated.
+        # * token_overlap: the token sequence overlap used during matching.
+        #   This value is included for debugging of reults, or for verifying
+        #   if results should be reused or invalidated.
+        license_report = {'type': 'file',
+                          'token_sequence': matches[0]['meta']['sequence'],
+                          'token_overlap': matches[0]['meta']['overlap'],
+                         }
 
         # as multiple licenses can be found and need to be reported
         # keep track of whatever was found.
