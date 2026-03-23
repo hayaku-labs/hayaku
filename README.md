@@ -303,7 +303,7 @@ do. This should be an easy win.
 
 # Reporting
 
-Differences with ScanCode Toolkit reports
+Differences with ScanCode Toolkit reports:
 
 * no `path`: the file name might be different in different
   packages, while the contents of the file are the exact same.
@@ -316,6 +316,21 @@ Differences with ScanCode Toolkit reports
 * `token_overlap`: the token sequence overlap used during matching.
   This value is included for debugging of reults, or for verifying
   if results should be reused or invalidated.
+
+## License detections for referenced files
+
+A very important distinction is that license detections do not include the
+license detections of referenced files. This is for a very specific reason:
+referenced file names are specific for a context, meaning the collection of
+files, or a package. A file might be used in different contexts, where the
+referenced file names might not be the same. This would make scanning
+non-deterministic, and it would make reuse impossible. Instead, the
+dereferencing should be done at a higher level. This would always allow reuse,
+as instead of tying it to the license definition of a referenced file, all that
+is recorded is "has a reference to a specific file named <...>". The reporting
+tool would take this information, check if there is a file with the same name
+as the referenced name, fetches the license information for that file and
+integrate the license information of the file and of all the referenced files.
 
 
 [yara]:https://virustotal.github.io/yara/
