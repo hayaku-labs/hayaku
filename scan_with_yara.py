@@ -61,6 +61,7 @@ def report(report_queue, input_directory, result_directory,
         license_report = {'type': 'file',
                           'token_sequence': matches[0]['meta']['sequence'],
                           'token_overlap': matches[0]['meta']['overlap'],
+                          'sha256': file_hash,
                          }
 
         # as multiple licenses can be found and need to be reported
