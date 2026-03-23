@@ -118,6 +118,12 @@ def report(report_queue, input_directory, result_directory,
                             license_detected = matched_license['spdx_license_key']
                             license_expression_spdx = license_expression_spdx.replace(l, license_detected)
                     license_detection['license_expression_spdx'] = license_expression_spdx
+
+                # store referenced file names, if any, with the license detection.
+                # A higher level script should merge these license detections.
+                referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
+                if referenced_filenames:
+                    license_detection['referenced'] = referenced_filenames
             elif 'from_license' in m['tags']:
                 matched_license = licenses_meta['licenses'][matched_rule]
                 license_detection['license_expression'] = matched_license['key']
