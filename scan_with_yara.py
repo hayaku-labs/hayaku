@@ -79,9 +79,9 @@ def report(report_queue, input_directory, result_directory,
                 # These can be quite difficult, example:
                 #
                 # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
+                license_detection['license_expression'] = license_for_rule
                 if not ('AND' in license_for_rule or 'OR' in license_for_rule or 'WITH' in license_for_rule):
                     matched_license = licenses_meta['licenses'][license_for_rule]
-                    license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
             elif 'from_license' in m['tags']:
                 matched_license = licenses_meta['licenses'][matched_rule]
