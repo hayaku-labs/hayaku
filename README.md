@@ -151,15 +151,16 @@ example:
 ```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 9
 ```
+
 would generate sets of rules for token sequence lengths 7, 9 and 14. The
 program creates two sets of YARA files for every token sequence length:
 
-1. normal - this is a slightly cleaned up version where only excessive
-   whitespace has been removed
-2. cleaned - this is a fully cleaned up version where excessive whitespace
+1. cleaned - this is a fully cleaned up version where excessive whitespace
    and almost all punctuation has been removed, plus everything has been
    converted to lower case characters. This is similar to what ScanCode
    Toolkit does
+1. normal - this is a slightly cleaned up version where only excessive
+   whitespace has been removed (only if explicitly enabled in the code)
 
 After generating the rules the program compiles the YARA rule files into a
 binary YARA object, making scanning more efficient. Manually compiling rules
@@ -179,9 +180,6 @@ invocation of the command these files would be:
 licenses/licenses_cleaned_14.yara
 licenses/licenses_cleaned_7.yara
 licenses/licenses_cleaned_9.yara
-licenses/licenses_normal_14.yara
-licenses/licenses_normal_7.yara
-licenses/licenses_normal_9.yara
 ```
 
 and
@@ -190,9 +188,6 @@ and
 rules/rules_cleaned_14.yara
 rules/rules_cleaned_7.yara
 rules/rules_cleaned_9.yara
-rules/rules_normal_14.yara
-rules/rules_normal_7.yara
-rules/rules_normal_9.yara
 ```
 
 When using with YARA or compiling into a binary object the matching rules and
@@ -203,9 +198,6 @@ of files at the top:
 cleaned_14.yara
 cleaned_7.yara
 cleaned_9.yara
-normal_14.yara
-normal_7.yara
-normal_9.yara
 ```
 
 When compiling rules using `yarac` only one of these files should be used. When
@@ -219,14 +211,14 @@ Although the program already saves the compiled rules to an output file they
 can also be compiled manually using the `yarac` command. For example:
 
 ```console
-$ yarac /tmp/rules/normal_9.yara /tmp/normal_9.yarac
+$ yarac /tmp/rules/cleaned_9.yara /tmp/cleaned_9.yarac
 ```
 
 This will create a binary file that can be used with YARA:
 
 ```console
-$ file /tmp/normal_9.yarac
-/tmp/normal_9.yarac: YARA 3.x compiled rule set development version 00
+$ file /tmp/cleaned_9.yarac
+/tmp/cleaned_9.yarac: YARA 3.x compiled rule set development version 00
 ```
 
 # Using the YARA rules
@@ -236,7 +228,7 @@ There are several options to use the YARA rules. The first is to use the
 (unpacked in `/tmp`):
 
 ```console
-$ yara -C /tmp/normal_9.yarac -r /tmp/busybox-1.37.0/
+$ yara -C /tmp/cleaned_9.yarac -r /tmp/busybox-1.37.0/
 ```
 
 Reporting of `yara` is very terse, even when using several of the commandline

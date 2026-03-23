@@ -22,7 +22,8 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\n': '\\n'})
 
 # A list of content types, needs to be kept in sync with the code
-CONTENT_TYPES = ['cleaned', 'normal']
+#CONTENT_TYPES = ['cleaned', 'normal']
+CONTENT_TYPES = ['cleaned']
 
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
@@ -224,9 +225,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
             contents['cleaned'] = rule_content
 
-            for content_type, rule_content in contents.items():
+            for content_type in CONTENT_TYPES:
                 if not rule_content.strip():
                     continue
+                rule_content = contents[content_type]
                 required_phrases = set()
                 if content_type == 'normal':
                     for c in required_phrases_not_cleaned:
@@ -358,9 +360,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
             contents['cleaned'] = rule_content
 
-            for content_type, rule_content in contents.items():
+            for content_type in CONTENT_TYPES:
                 if not rule_content.strip():
                     continue
+                rule_content = contents[content_type]
                 required_phrases = set()
                 if content_type == 'normal':
                     for c in required_phrases_not_cleaned:
