@@ -303,7 +303,33 @@ do. This should be an easy win.
 
 # Reporting
 
-Differences with ScanCode Toolkit reports:
+Results will be written to an output directory. There are two views of
+the data:
+
+1. file level SHA256 to make reuse between packages easier
+1. same path as inside the archive that's scanned, in a directory with the
+   PURL name to navigate the structure in a more natural way (namely the exact
+   same structure as is used for the source code itself). Right now the PURL
+   name is mandatory but this might be made optional (but it would be highly
+   recommended).
+
+The path names are linked to the file level SHA256 files. This structure
+enables a few interesting capabilities:
+
+1. an initial report can be generated with a "quick sweep". The results of the
+   quick sweep might be inaccurate, but would allow CI/CD systems to finish
+   quickly. In the background a more thorough scanner could run and results
+   could be updated, or appended. This enables an even more interesting
+   possibility, namely to use different results from different sources
+   (scanner, manual review) and choosing based on a policy (prefer manually
+   reviewed reports over ScanCode Toolkit over crapshot attempt).
+1. the structure maps directly to a webserver or S3 storage, meaning that a
+   very simple API to access results can be rolled out very quickly (but it
+   will require some system engineering help to properly set up as there will
+   be many small files, most of which will seldomly be accessed).
+
+
+## Differences with ScanCode Toolkit reports
 
 * no `path`: the file name might be different in different
   packages, while the contents of the file are the exact same.
