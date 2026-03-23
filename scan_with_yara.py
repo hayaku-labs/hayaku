@@ -8,6 +8,7 @@ import hashlib
 import json
 import multiprocessing
 import pathlib
+import re
 import string
 import sys
 
@@ -80,9 +81,31 @@ def report(report_queue, input_directory, result_directory,
                 #
                 # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
                 license_detection['license_expression'] = license_for_rule
-                if not ('AND' in license_for_rule or 'OR' in license_for_rule or 'WITH' in license_for_rule):
+
+                needs_replacing = False
+                for r in ['AND', 'OR', 'WITH']:
+                    if r in license_for_rule:
+                        needs_replacing = True
+                        break
+
+                if not needs_replacing:
                     matched_license = licenses_meta['licenses'][license_for_rule]
                     license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
+                else:
+                    # extract and replace. license_for_rule is a fairly simple key, so
+                    # a simple regular expression can be used to extract it. Then it
+                    # can be used to look up the SDPX license key, which can then be
+                    # inserted, leaving the license_for_rule structure (license order
+                    # and operators) intact. The assumption is that AND, OR, WITH are
+                    # always uppercase.
+                    license_keys = re.findall(r'([a-z\d\-\.]+)', license_for_rule)
+                    license_expression_spdx = license_for_rule
+                    for l in license_keys:
+                        matched_license = licenses_meta['licenses'].get(l)
+                        if matched_license:
+                            license_detected = matched_license['spdx_license_key']
+                            license_expression_spdx = license_expression_spdx.replace(l, license_detected)
+                    license_detection['license_expression_spdx'] = license_expression_spdx
             elif 'from_license' in m['tags']:
                 matched_license = licenses_meta['licenses'][matched_rule]
                 license_detection['license_expression'] = matched_license['key']
