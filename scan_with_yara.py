@@ -138,8 +138,14 @@ def report(report_queue, input_directory, result_directory,
 
         license_report['license_detections'] = license_detections
 
+        # create a directory structure so there aren't potentially
+        # millions of files in a single directory. Create the directories
+        # on demand to save inodes (this might be an issue on some file systems.
+        out_directory = result_directory / 'sha256' / file_hashes['sha256'][0] / file_hashes['sha256'][1]
+        out_directory.mkdir(exist_ok=True, parents=True)
+
         # write results as JSON
-        report_file = result_directory / 'sha256' / f'{file_hashes['sha256']}.json'
+        report_file = out_directory / f'{file_hashes['sha256']}.json'
         with open(report_file, 'w') as outfile:
             json.dump(license_report, outfile, indent=4)
 
