@@ -62,6 +62,7 @@ def report(report_queue, input_directory, result_directory,
                           'token_sequence': matches[0]['meta']['sequence'],
                           'token_overlap': matches[0]['meta']['overlap'],
                           'hashes': file_hashes,
+                          'size': source_file.stat().st_size,
                          }
 
         # as multiple licenses can be found and need to be reported
