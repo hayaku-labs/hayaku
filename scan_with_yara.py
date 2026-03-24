@@ -177,6 +177,8 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
         # first clean the content, similar as for the rules
         with open(source_file, 'rb') as infile:
+            # TODO: this can be highly inefficient and eat a lot of memory.
+            # Probably best to do it in a loop.
             file_content = infile.read()
 
             meta = {}
