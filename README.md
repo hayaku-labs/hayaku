@@ -336,15 +336,32 @@ for each file. Because the data is stored per SHA256 it doesn't make sense to
 store information that could differ between different instances in a package.
 
 This does not mean that the information is useless, just that it should not be
-stored with in the reusable part of the information, but in a different
-structure (such as with the PURL) and then the information should later be
-recombined on a higher level.
+stored with the reusable part of the information, but in a different structure
+(such as with the PURL) and then the information should later be combined on a
+higher level.
 
 The following are not included:
 
 * `path`, `name`, `basename` and `extension`: these likely will be different
   in different packages.
 * `date`: the date might be different in different packages.
+
+Not relevant:
+
+* `files_count`
+* `dirs_count`
+* `size_count`
+
+as these are all specific to directories, which are not scanned and thus
+ignored.
+
+Under review are:
+
+* `mime_type`
+* `programming language`
+* `file_type`
+
+as these can be very inaccurate.
 
 Added:
 
