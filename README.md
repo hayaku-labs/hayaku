@@ -331,11 +331,23 @@ enables a few interesting capabilities:
 
 ## Differences with ScanCode Toolkit reports
 
-* no `path`: the file name might be different in different
-  packages, while the contents of the file are the exact same.
-  By tying it to a specific name it becomes harder to reuse the
-  results. The names should, of course, be in a report but that
-  information can and should be added at a higher level.
+There are some differences with the information that ScanCode Toolkit creates
+for each file. Because the data is stored per SHA256 it doesn't make sense to
+store information that could differ between different instances in a package.
+
+This does not mean that the information is useless, just that it should not be
+stored with in the reusable part of the information, but in a different
+structure (such as with the PURL) and then the information should later be
+recombined on a higher level.
+
+The following are not included:
+
+* `path`, `name`, `basename` and `extension`: these likely will be different
+  in different packages.
+* `date`: the date might be different in different packages.
+
+Added:
+
 * `token_sequence`: the token sequence length used during matching.
   This value is included for debugging of results, or for verifying
   if results should be reused or invalidated.
