@@ -17,7 +17,8 @@ job in a CI/CD system (for example).
 
 # QUICK START
 
-1. install Python packages `click`, `python-frontmatter` and `yara-python`
+1. install Python packages `click`, `Pygments`, `python-frontmatter`, `tlsh`
+   and `yara-python`
 1. make a Git clone of scancode-toolkit (for example in `~git/`) and determine
    the Git hash of the latest commit
 1. create a directory to store rules (for example `/tmp/rules` )
@@ -69,12 +70,13 @@ the YARA rules.
 Furthermore, a few Python dependencies need to be installed:
 
 1. `click`
+1. `Pygments`
 1. `python-frontmatter`
+1. `tlsh`
 1. `yara-python`
 
-as well as `yarac` (the YARA compiler) to compile the rules into a binary
-rule set that YARA can use, making, although this is entirely optional
-(recommended though).
+as well as `git` to determine the Git commit hash of the top level directory of
+ScanCode Toolkit.
 
 ```console
 $ python generate_yara_rule.py -i /path/to/licensedcode/data/ -o /path/to/output -g <git-hash> -s <token sequence length>
@@ -357,11 +359,22 @@ ignored.
 
 Under review are:
 
-* `mime_type`
-* `programming language`
-* `file_type`
+* `mime_type`: there is a standard Python module called `mimetypes`. This
+  module uses information available on the MIME database installed on the
+  local system (`/etc/mime.types` or similar). This means that the tool can
+  produce different results on machines with a different MIME database
+  installed.
+* `file_type`: there are various Python modules that can use the so called
+  "magic database". Like the MIME type these tend to depend on the locally
+  installed magic database that could differ per installation, meaning
+  different results per scan could be returned.
+* `programming language`: ScanCode's documentation says that detection is
+  based on file name extension but it seems that this is old information and
+  an actual parser is used to determine the programming language. As the
+  extension is inaccurate (see above) then it will not be included if the
+  determination is made by looking at only the extension of the file.
 
-as these can be very inaccurate.
+Also:
 
 * `is_binary`
 * `is_text`
