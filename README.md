@@ -363,6 +363,16 @@ Under review are:
 
 as these can be very inaccurate.
 
+* `is_binary`
+* `is_text`
+* `is_archive`
+* `is_media`
+* `is_source`
+* `is_script`
+* `percentage_of_license_text`
+
+need further investigation.
+
 Added:
 
 * `token_sequence`: the token sequence length used during matching.
