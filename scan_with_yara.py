@@ -88,6 +88,7 @@ def report(report_queue, input_directory, result_directory,
                     # Rules need a double lookup: first the key in the rules metadata
                     # and then the corresponding license information in the license metadata.
                     license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
+                    original_rule = f'{matched_rule}.RULE'
 
                     # Some extra parsing might be needed as in the case of an AND
                     # or OR there are actually multiple licenses that need to be looked
@@ -133,6 +134,11 @@ def report(report_queue, input_directory, result_directory,
                     matched_license = licenses_meta['licenses'][matched_rule]
                     license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
+                    original_rule = f'{matched_rule}.LICENSE'
+
+                rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
+                license_detection['rule_url'] = rule_url
+
                 for s in m['strings']:
                     #print(counter, s['instances'])
                     pass
