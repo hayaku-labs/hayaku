@@ -15,6 +15,7 @@ import sys
 import click
 import pygments
 import pygments.lexers
+import tlsh
 import yara
 
 STRIP_CHARS = string.punctuation.replace('+', '')
@@ -30,8 +31,13 @@ ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
              'shift_jis_2004', 'shift_jisx0213']
 
 TOOL_VERSIONS = {'pygments': pygments.__version__,
+                 'tlsh': tlsh.__version__,
                  'yara': yara.__version__,
                 }
+
+# TLSH maximum size, currently 30 MiB, can likely be reduced
+TLSH_MAXIMUM = 31457280
+
 
 def report(report_queue, input_directory, result_directory,
            licenses_meta, rules_meta, purl, verbose):
@@ -168,6 +174,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
     while True:
         source_file = scan_queue.get()
         meta = {}
+        file_size = source_file.stat().st_size
 
         scan_meta = {}
 
@@ -177,6 +184,11 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
             hashes = {}
             for h in hash_algorithms:
                 hashes[h] = hashlib.new(h)
+
+            # create a TLSH hash. TODO: tlsh doesn't make sense for
+            # things like graphics or audio files.
+            if file_size <= TLSH_MAXIMUM:
+                tlsh_hash = tlsh.Tlsh()
 
             # then read the data and compute various hashes for the file, so data
             # can be cached for later use
@@ -190,11 +202,20 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
                 data = memoryview(scanbytes[:bytes_read])
                 for h in hashes:
                     hashes[h].update(data)
+                if file_size <= TLSH_MAXIMUM:
+                    tlsh_hash.update(data.tobytes())
                 bytes_read = infile.readinto(scanbytes)
                 file_content += data
 
             hash_results = dict([(algorithm, computed_hash.hexdigest())
                 for algorithm, computed_hash in hashes.items()])
+
+            if file_size <= TLSH_MAXIMUM:
+                try:
+                    tlsh_hash.final()
+                    hash_results['tlsh'] = tlsh_hash.hexdigest()
+                except ValueError:
+                    pass
 
             meta['file_hashes'] = hash_results
 
