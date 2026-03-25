@@ -46,6 +46,7 @@ def report(report_queue, input_directory, result_directory,
 
         if not scan_meta['success']:
             print(f"Could not process {source_file}: {scan_meta['error']}", file=sys.stderr)
+            license_report['scan_error'] = scan_meta['error']
         else:
             if verbose:
                 print(f"Match found for {source_file}")
@@ -194,7 +195,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
             # skip some known extensions, mostly archives
             if source_file.suffix.lower() in SKIP_EXTENSIONS:
                 scan_meta['success'] = False
-                scan_meta['error'] = 'skipped'
+                scan_meta['error'] = 'skipped (extension)'
                 report_queue.put((scan_meta, source_file, meta, []))
                 scan_queue.task_done()
                 continue
