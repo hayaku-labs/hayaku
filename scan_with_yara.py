@@ -166,37 +166,57 @@ def report(report_queue, input_directory, result_directory,
 
 def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
     '''Match a single file with YARA rules, after optional filtering'''
+    # supported hash algorithms from hashlib
+    hash_algorithms = ['sha256', 'md5', 'sha1']
+
+    # read data in blocks of 10 MiB
+    read_size = 10485760
+
     while True:
         source_file = scan_queue.get()
+        meta = {}
 
         # skip some known extensions, mostly archives
         if source_file.suffix.lower() in SKIP_EXTENSIONS:
-            report_queue.put((False, source_file, '', 'skipped'))
+            report_queue.put((False, source_file, meta, 'skipped'))
             scan_queue.task_done()
             continue
 
-        # first clean the content, similar as for the rules
+        # open the file, compute hashes, guess the programming
+        # language and match with YARA
         with open(source_file, 'rb') as infile:
-            # TODO: this can be highly inefficient and eat a lot of memory.
-            # Probably best to do it in a loop.
-            file_content = infile.read()
+            hashes = {}
+            for h in hash_algorithms:
+                hashes[h] = hashlib.new(h)
 
-            meta = {}
+            # then read the data and compute various hashes for the file, so data
+            # can be cached for later use
+            file_content = b''
+            bytes_processed = 0
+            scanbytes = bytearray(read_size)
+            bytes_read = infile.readinto(scanbytes)
+
+            while bytes_read != 0:
+                bytes_processed += bytes_read
+                data = memoryview(scanbytes[:bytes_read])
+                for h in hashes:
+                    hashes[h].update(data)
+                bytes_read = infile.readinto(scanbytes)
+                file_content += data
+
+            hash_results = dict([(algorithm, computed_hash.hexdigest())
+                for algorithm, computed_hash in hashes.items()])
+
+            meta['file_hashes'] = hash_results
+
             programming_language = ''
             try:
-                programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content)
+                programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
                 programming_language = programming_language.name
             except pygments.util.ClassNotFound:
                 pass
 
             meta['programming_language'] = programming_language
-
-            # compute the hash of the file, so data
-            # can be cached for later use
-            meta['file_hashes'] = {}
-            meta['file_hashes']['md5'] = hashlib.md5(file_content).hexdigest()
-            meta['file_hashes']['sha1'] = hashlib.sha1(file_content).hexdigest()
-            meta['file_hashes']['sha256'] = hashlib.sha256(file_content).hexdigest()
 
             # TODO: reuse results instead of rescanning
 
@@ -206,6 +226,7 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
             if comments_only:
                 pass
 
+            # Clean the content, similar as for the rules.
             # Not all files are pure UTF-8 but might contain
             # characters in other charset such as latin-1, so first
             # decode properly.
