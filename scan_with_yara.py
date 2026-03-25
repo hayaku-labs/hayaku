@@ -45,6 +45,7 @@ def report(report_queue, input_directory, result_directory,
         # with the regular ScanCode Toolkit reports.
         license_report = {'type': 'file',
                           'hashes': file_hashes,
+                          'scancode': licenses_meta['git'],
                           'size': source_file.stat().st_size,
                           'tool versions': TOOL_VERSIONS,
                          }
