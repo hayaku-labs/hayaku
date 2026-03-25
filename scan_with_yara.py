@@ -33,9 +33,9 @@ def report(report_queue, input_directory, result_directory,
            licenses_meta, rules_meta, purl, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
-        success, source_file, meta, matches = report_queue.get()
-        if not success:
-            print(f"Could not process {source_file}: {matches}", file=sys.stderr)
+        scan_meta, source_file, meta, matches = report_queue.get()
+        if not scan_meta['success']:
+            print(f"Could not process {source_file}: {scan_meta['error']}", file=sys.stderr)
             report_queue.task_done()
             continue
 
@@ -176,9 +176,13 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
         source_file = scan_queue.get()
         meta = {}
 
+        scan_meta = {}
+
         # skip some known extensions, mostly archives
         if source_file.suffix.lower() in SKIP_EXTENSIONS:
-            report_queue.put((False, source_file, meta, 'skipped'))
+            scan_meta['success'] = False
+            scan_meta['error'] = 'skipped'
+            report_queue.put((scan_meta, source_file, meta, []))
             scan_queue.task_done()
             continue
 
@@ -248,7 +252,9 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
                     break
 
             if not encoding_successful:
-                report_queue.put((False, source_file, meta, "encoding failed"))
+                scan_meta['success'] = False
+                scan_meta['error'] = 'encoding failed'
+                report_queue.put((scan_meta, source_file, meta, []))
                 scan_queue.task_done()
                 continue
 
@@ -287,7 +293,8 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
                     match_object['strings'] = matched_strings
                     matches_cleaned.append(match_object)
-                report_queue.put((True, source_file, meta, matches_cleaned))
+                scan_meta['success'] = True
+                report_queue.put((scan_meta, source_file, meta, matches_cleaned))
         scan_queue.task_done()
 
 
