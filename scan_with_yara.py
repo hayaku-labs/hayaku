@@ -178,14 +178,6 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
 
         scan_meta = {}
 
-        # skip some known extensions, mostly archives
-        if source_file.suffix.lower() in SKIP_EXTENSIONS:
-            scan_meta['success'] = False
-            scan_meta['error'] = 'skipped'
-            report_queue.put((scan_meta, source_file, meta, []))
-            scan_queue.task_done()
-            continue
-
         # open the file, compute hashes, guess the programming
         # language and match with YARA
         with open(source_file, 'rb') as infile:
@@ -212,6 +204,14 @@ def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
                 for algorithm, computed_hash in hashes.items()])
 
             meta['file_hashes'] = hash_results
+
+            # skip some known extensions, mostly archives
+            if source_file.suffix.lower() in SKIP_EXTENSIONS:
+                scan_meta['success'] = False
+                scan_meta['error'] = 'skipped'
+                report_queue.put((scan_meta, source_file, meta, []))
+                scan_queue.task_done()
+                continue
 
             programming_language = ''
             try:
