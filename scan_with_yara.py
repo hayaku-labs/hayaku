@@ -78,7 +78,6 @@ def report(report_queue, input_directory, result_directory,
             byte_ranges = []
             counter = 0
             for m in matches:
-                total_match_length = 0
                 matched_rule = m['meta']['original']
                 license_detection = {}
 
@@ -139,10 +138,14 @@ def report(report_queue, input_directory, result_directory,
                 rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
                 license_detection['rule_url'] = rule_url
 
+                # process the individual strings
+                total_match_length = 0
                 for s in m['strings']:
                     #print(counter, s['instances'])
                     pass
                 counter += 1
+
+                # finally add the license detection to the list of license detections
                 license_detections.append(license_detection)
 
             license_report['license_detections'] = license_detections
