@@ -13,6 +13,7 @@ import string
 import sys
 
 import click
+import pygments
 import pygments.lexers
 import yara
 
@@ -28,6 +29,9 @@ ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
              'iso2022_jp_ext', 'iso2022_kr', 'shift_jis',
              'shift_jis_2004', 'shift_jisx0213']
 
+TOOL_VERSIONS = {'pygments': pygments.__version__,
+                 'yara': yara.__version__,
+                }
 
 def report(report_queue, input_directory, result_directory,
            licenses_meta, rules_meta, purl, verbose):
@@ -42,6 +46,7 @@ def report(report_queue, input_directory, result_directory,
         license_report = {'type': 'file',
                           'hashes': file_hashes,
                           'size': source_file.stat().st_size,
+                          'tool versions': TOOL_VERSIONS,
                          }
 
         if not scan_meta['success']:
