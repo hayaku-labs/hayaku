@@ -388,12 +388,17 @@ need further investigation.
 
 Added:
 
-* `token_sequence`: the token sequence length used during matching.
-  This value is included for debugging of results, or for verifying
-  if results should be reused or invalidated.
-* `token_overlap`: the token sequence overlap used during matching.
-  This value is included for debugging of reults, or for verifying
-  if results should be reused or invalidated.
+* `scancode`: the Git revision of the version of ScanCode toolkit the rules were
+  extracted from. This is the same value that is passed to
+  `generate_yara_rule.py`.
+* `token_sequence`: the token sequence length used during matching. This value
+  is included for debugging of results, or for verifying if results should be
+  reused or invalidated.
+* `token_overlap`: the token sequence overlap used during matching. This value
+  is included for debugging of reults, or for verifying if results should be
+  reused or invalidated.
+* `tool versions`: this is a list of tool/version combinations to make
+  debugging easier.
 
 ## License detections for referenced files
 
