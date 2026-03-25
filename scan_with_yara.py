@@ -34,113 +34,99 @@ def report(report_queue, input_directory, result_directory,
     '''Get YARA matches and write results to a file'''
     while True:
         scan_meta, source_file, meta, matches = report_queue.get()
-        if not scan_meta['success']:
-            print(f"Could not process {source_file}: {scan_meta['error']}", file=sys.stderr)
-            report_queue.task_done()
-            continue
-
-        if verbose:
-            print(f"Match found for {source_file}")
-            sys.stdout.flush()
-
         file_hashes = meta['file_hashes']
 
         # create a report similar to ScanCode Toolkit
-        # for a single file.
-        #
-        # Differences:
-        #
-        # * no 'path': the file name might be different in different
-        #   packages, while the contents of the file are the exact same.
-        #   By tying it to a specific name it becomes harder to reuse the
-        #   results. The names should, of course, be in a report but that
-        #   information can and should be added at a higher level.
-        # * token_sequence: the token sequence length used during matching.
-        #   This value is included for debugging of results, or for verifying
-        #   if results should be reused or invalidated.
-        # * token_overlap: the token sequence overlap used during matching.
-        #   This value is included for debugging of reults, or for verifying
-        #   if results should be reused or invalidated.
+        # for a single file. See README.md for the differences
+        # with the regular ScanCode Toolkit reports.
         license_report = {'type': 'file',
-                          'token_sequence': matches[0]['meta']['sequence'],
-                          'token_overlap': matches[0]['meta']['overlap'],
                           'hashes': file_hashes,
                           'size': source_file.stat().st_size,
-                          'programming language': meta['programming_language'],
                          }
 
-        # as multiple licenses can be found and need to be reported
-        # keep track of whatever was found.
-        license_detections = []
+        if not scan_meta['success']:
+            print(f"Could not process {source_file}: {scan_meta['error']}", file=sys.stderr)
+        else:
+            if verbose:
+                print(f"Match found for {source_file}")
+                sys.stdout.flush()
 
-        # collect byte ranges for the matches
-        # to weed out overlapping matches and to stitch
-        # strings together to see what was matched.
-        byte_ranges = []
-        counter = 0
-        for m in matches:
-            total_match_length = 0
-            matched_rule = m['meta']['original']
-            license_detection = {}
+            license_report['token_sequence'] = matches[0]['meta']['sequence']
+            license_report['token_overlap'] = matches[0]['meta']['overlap']
+            license_report['programming language'] = meta['programming_language']
 
-            # search for the license metadata depending on the tag
-            # recorded in the match. Each rule has an associated tag.
-            if 'from_rule' in m['tags']:
-                # Rules need a double lookup: first the key in the rules metadata
-                # and then the corresponding license information in the license metadata.
-                license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
+            # as multiple licenses can be found and need to be reported
+            # keep track of whatever was found.
+            license_detections = []
 
-                # Some extra parsing might be needed as in the case of an AND
-                # or OR there are actually multiple licenses that need to be looked
-                # up and that need to be AND'ed or OR'ed together back again to
-                # emulate license_expression_spdx from the ScanCode Toolkit report.
-                #
-                # These can be quite difficult, example:
-                #
-                # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
-                license_detection['license_expression'] = license_for_rule
+            # collect byte ranges for the matches
+            # to weed out overlapping matches and to stitch
+            # strings together to see what was matched.
+            byte_ranges = []
+            counter = 0
+            for m in matches:
+                total_match_length = 0
+                matched_rule = m['meta']['original']
+                license_detection = {}
 
-                needs_replacing = False
-                for r in ['AND', 'OR', 'WITH']:
-                    if r in license_for_rule:
-                        needs_replacing = True
-                        break
+                # search for the license metadata depending on the tag
+                # recorded in the match. Each rule has an associated tag.
+                if 'from_rule' in m['tags']:
+                    # Rules need a double lookup: first the key in the rules metadata
+                    # and then the corresponding license information in the license metadata.
+                    license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
 
-                if not needs_replacing:
-                    matched_license = licenses_meta['licenses'][license_for_rule]
+                    # Some extra parsing might be needed as in the case of an AND
+                    # or OR there are actually multiple licenses that need to be looked
+                    # up and that need to be AND'ed or OR'ed together back again to
+                    # emulate license_expression_spdx from the ScanCode Toolkit report.
+                    #
+                    # These can be quite difficult, example:
+                    #
+                    # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
+                    license_detection['license_expression'] = license_for_rule
+
+                    needs_replacing = False
+                    for r in ['AND', 'OR', 'WITH']:
+                        if r in license_for_rule:
+                            needs_replacing = True
+                            break
+
+                    if not needs_replacing:
+                        matched_license = licenses_meta['licenses'][license_for_rule]
+                        license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
+                    else:
+                        # extract and replace. license_for_rule is a fairly simple key, so
+                        # a simple regular expression can be used to extract it. Then it
+                        # can be used to look up the SDPX license key, which can then be
+                        # inserted, leaving the license_for_rule structure (license order
+                        # and operators) intact. The assumption is that AND, OR, WITH are
+                        # always uppercase.
+                        license_keys = re.findall(r'([a-z\d\-\.]+)', license_for_rule)
+                        license_expression_spdx = license_for_rule
+                        for l in license_keys:
+                            matched_license = licenses_meta['licenses'].get(l)
+                            if matched_license:
+                                license_detected = matched_license['spdx_license_key']
+                                license_expression_spdx = license_expression_spdx.replace(l, license_detected)
+                        license_detection['license_expression_spdx'] = license_expression_spdx
+
+                    # store referenced file names, if any, with the license detection.
+                    # A higher level script should merge these license detections.
+                    referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
+                    if referenced_filenames:
+                        license_detection['referenced'] = referenced_filenames
+                elif 'from_license' in m['tags']:
+                    matched_license = licenses_meta['licenses'][matched_rule]
+                    license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
-                else:
-                    # extract and replace. license_for_rule is a fairly simple key, so
-                    # a simple regular expression can be used to extract it. Then it
-                    # can be used to look up the SDPX license key, which can then be
-                    # inserted, leaving the license_for_rule structure (license order
-                    # and operators) intact. The assumption is that AND, OR, WITH are
-                    # always uppercase.
-                    license_keys = re.findall(r'([a-z\d\-\.]+)', license_for_rule)
-                    license_expression_spdx = license_for_rule
-                    for l in license_keys:
-                        matched_license = licenses_meta['licenses'].get(l)
-                        if matched_license:
-                            license_detected = matched_license['spdx_license_key']
-                            license_expression_spdx = license_expression_spdx.replace(l, license_detected)
-                    license_detection['license_expression_spdx'] = license_expression_spdx
+                for s in m['strings']:
+                    #print(counter, s['instances'])
+                    pass
+                counter += 1
+                license_detections.append(license_detection)
 
-                # store referenced file names, if any, with the license detection.
-                # A higher level script should merge these license detections.
-                referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
-                if referenced_filenames:
-                    license_detection['referenced'] = referenced_filenames
-            elif 'from_license' in m['tags']:
-                matched_license = licenses_meta['licenses'][matched_rule]
-                license_detection['license_expression'] = matched_license['key']
-                license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
-            for s in m['strings']:
-                #print(counter, s['instances'])
-                pass
-            counter += 1
-            license_detections.append(license_detection)
-
-        license_report['license_detections'] = license_detections
+            license_report['license_detections'] = license_detections
 
         # create a directory structure so there aren't potentially
         # millions of files in a single directory. Create the directories
