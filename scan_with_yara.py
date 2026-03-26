@@ -149,6 +149,9 @@ def report(report_queue, input_directory, result_directory,
                 license_detections.append(license_detection)
 
             license_report['license_detections'] = license_detections
+            license_report['copyrights'] = []
+            license_report['holders'] = []
+            license_report['authors'] = []
 
         # create a directory structure so there aren't potentially
         # millions of files in a single directory. Create the directories
