@@ -30,8 +30,16 @@ def main(infile, outfile, purl, verbose):
         sys.exit(1)
 
     copyrights = set()
-    for f in scancode_result['files']:
-        copyrights.update(map(lambda x: x['copyright'], f['copyrights']))
+    output_format_version = ''
+    for h in scancode_result['headers']:
+        output_format_version = h.get('output_format_version', '')
+
+    if not output_format_version:
+        for f in scancode_result['files']:
+            copyrights.update(map(lambda x: x['value'], f['copyrights']))
+    else:
+        for f in scancode_result['files']:
+            copyrights.update(map(lambda x: x['copyright'], f['copyrights']))
 
     rule_name = purl.split(':', maxsplit=1)[-1].replace('-', '__')
     rule_name = rule_name.replace('+', '_plus_')
