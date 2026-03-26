@@ -1,3 +1,7 @@
+# Hayaku scanner
+
+This is the Hayaku scanner.
+
 # Translating ScanCode Toolkit rules to YARA rules
 
 ScanCode Toolkit is a well known scanner for open source license compliance
