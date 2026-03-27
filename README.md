@@ -47,7 +47,7 @@ Now the rules have been generated for use with YARA and are available in
 1. run:
 
 ```console
-$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 The "cleaned" version of the rule sets should always be used.
@@ -247,12 +247,12 @@ Reporting of `yara` is very terse, even when using several of the commandline
 options. Results are also suboptimal as all preprocessing steps that were
 done on the rule creation side are not done by `yara`, meaning classifications
 can be wrong, or licenses can be missed. It's better to use the wrapper script
-called `scan_with_yara.py`.
+called `hayaku_scanner.py`.
 
 For example:
 
 ```console
-$ python scan_with_yara.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_9.yarac --jobs=8 -o /tmp/out
+$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_9.yarac --jobs=8 -o /tmp/out
 ```
 
 # Shortcomings and remedies
