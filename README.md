@@ -1,18 +1,24 @@
 # Hayaku scanner
 
-This is the Hayaku scanner.
+This is the Hayaku scanner. Hayaku means "quick" in Japanese and speed is the
+focus of this project: scan source code for licenses, copyright and some other
+information quickly, to assist with integration in CI/CD systems and enable
+reuse of results.
 
-# Translating ScanCode Toolkit rules to YARA rules
+The Hayaku scanner builds on top of existing and well proven technologies:
+
+1. ScanCode Toolkit's extensive collection of license scanning rules
+1. YARA as the rule engine
 
 ScanCode Toolkit is a well known scanner for open source license compliance
 tasks. It can determine and extract license texts or license references, author
 names, copyright holder names, URLs and more.
 
 The authors of ScanCode Toolkit have a completist approach to scanning
-licenses, where the tool extensively tries to find a license. Although this is
-fundamentally the correct approach it is not always a practical approach,
-because using the extensive approach comes at a cost: license scanning with
-ScanCode Toolkit can take a long time.
+licenses, and ScanCode Toolkit extensively tries to find a license. Although
+this is fundamentally the correct approach it is not always a practical
+approach, because using the extensive approach comes at a cost: license
+scanning with ScanCode Toolkit can take a long time.
 
 Many users would already be happy if they could do a "quick sweep", where
 results might not be 100% accurate, but where a lot of information would be
