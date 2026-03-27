@@ -1,5 +1,9 @@
 #!/usr/bin/env python
 
+# Copyright 2026 - Armijn Hemel
+# Licensed under the terms of the Apache 2.0 license
+# SPDX-License-Identifier: Apache-2.0
+
 import json
 import pathlib
 import sys
