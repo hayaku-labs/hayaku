@@ -45,8 +45,8 @@ TOOL_VERSIONS = {'pygments': pygments.__version__,
                  'yara': yara.__version__,
                 }
 
-# TLSH maximum size, currently 30 MiB, can likely be reduced
-TLSH_MAXIMUM = 31457280
+# TLSH maximum size, currently 20 MiB, can likely be reduced
+TLSH_MAXIMUM = 20971520
 
 
 def report(report_queue, input_directory, result_directory,
