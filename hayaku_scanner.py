@@ -18,18 +18,28 @@ import pygments.lexers
 import tlsh
 import yara
 
+# A list of punctuation characters that are stripped around tokens,
+# except the + sign (which is later only removed from the left hand
+# side of the token), similar to what ScanCode Toolkit does.
 STRIP_CHARS = string.punctuation.replace('+', '')
+
+# A list of extensions for files that YARA should skip
+# although (some) hashes will be computed for them.
 SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
 
-# Lots of encodings that the data can possibly be in. Use these
+# Lots of encodings that the data could possibly be in. Use these
 # for decoding and translating into UTF-8. This is not guaranteed
-# to work, but it is better than nothing.
+# to work and not extensive, but it is better than nothing.
 ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
              'jisx0213', 'iso2022_jp', 'iso2022_jp_1',
              'iso2022_jp_2', 'iso2022_jp_2004', 'iso2022_jp_3',
              'iso2022_jp_ext', 'iso2022_kr', 'shift_jis',
              'shift_jis_2004', 'shift_jisx0213']
 
+# Collect versions of several dependencies to record in the scan
+# results, as a low quality environment. This can be used to invalidate
+# results in case there are significant updates to tools (for example
+# that fix errors).
 TOOL_VERSIONS = {'pygments': pygments.__version__,
                  'tlsh': tlsh.__version__,
                  'yara': yara.__version__,
