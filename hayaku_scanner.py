@@ -87,18 +87,23 @@ def report(report_queue, input_directory, result_directory,
             byte_ranges = []
             counter = 0
             for m in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
-                matched_rule = m['meta']['original']
-
                 match_length = m['meta']['size']
+
+                # Walk all the matched strings to find the earliest match of the first
+                # string in the license. The assumption is that the strings in the
+                # generated YARA rules are sorted, but these strings could appear multiple
+                # times in a file, or even in the same license text.
                 for s in m['strings']:
                     #print(counter, s['instances'])
                     pass
                 counter += 1
 
-
                 # create the license detections for the licenses that
                 # were found.
                 license_detection = {}
+
+                # get the name of the rule that matched
+                matched_rule = m['meta']['original']
 
                 # search for the license metadata depending on the tag
                 # recorded in the match. Each rule has an associated tag.
