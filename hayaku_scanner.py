@@ -78,26 +78,23 @@ def report(report_queue, input_directory, result_directory,
             license_report['token_overlap'] = matches[0]['meta']['overlap']
             license_report['programming language'] = meta['programming_language']
 
-            # as multiple licenses can be found and need to be reported
+            # As multiple licenses can be found and need to be reported
             # keep track of whatever was found.
             license_detections = []
 
-            # collect byte ranges for the matches
-            # to weed out overlapping matches and to stitch
-            # strings together to see what was matched.
+            # Walk the results. Prefer the biggest licenses first (be greedy!).
+            # This works because all the matches are exact matches (for now).
             byte_ranges = []
             counter = 0
-            for m in matches:
+            for m in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
                 matched_rule = m['meta']['original']
 
-                # process the individual strings to see if there
-                # is overlaps between license detections. Prefer the
-                # biggest licenses first (be greedy!)
-                total_match_length = 0
+                match_length = m['meta']['size']
                 for s in m['strings']:
                     #print(counter, s['instances'])
                     pass
                 counter += 1
+
 
                 # create the license detections for the licenses that
                 # were found.
