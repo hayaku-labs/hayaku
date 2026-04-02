@@ -129,14 +129,16 @@ def report(report_queue, input_directory, result_directory,
                     # 2. the byte range is (partially) overlapping so needs to be merged
                     # 3. the range is non-continuous. This is a false positive.
                     if lb_value[0] == new_byte_range[1] + (1 - overlap):
+                        # scenario 1
                         new_byte_range = (new_byte_range[0], lb_value[1])
-                    elif lb_value[0] <= new_byte_range[0]:
-                        if lb_value[1] > new_byte_range[0]:
-                            if lb_value[1] > new_byte_range[1]:
-                                new_byte_range = (lb_value[0], lb_value[1])
-                            else:
-                                new_byte_range = (lb_value[0], new_byte_range[1])
+                    elif lb_value[0] <= new_byte_range[0] < lb_value[1]:
+                        # scenario 2
+                        if lb_value[1] > new_byte_range[1]:
+                            new_byte_range = (lb_value[0], lb_value[1])
+                        else:
+                            new_byte_range = (lb_value[0], new_byte_range[1])
                     elif new_byte_range[0] < lb_value[0] < new_byte_range[1]:
+                        # scenario 2
                         if lb_value[1] > new_byte_range[1]:
                             new_byte_range = (new_byte_range[0], lb_value[1])
 
