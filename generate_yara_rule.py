@@ -236,6 +236,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 elif content_type == 'cleaned':
                     for c in required_phrases_not_cleaned:
                         content_tokens = c.lower().split()
+                        required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))).strip()
+                        required_phrases.add(required_content)
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = []
