@@ -50,7 +50,9 @@ Now the rules have been generated for use with YARA and are available in
 $ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
-The "cleaned" version of the rule sets should always be used.
+The "cleaned" version of the rule sets should always be used. Currently the
+only rule set that is generated is the "cleaned" version, so this should not
+be an issue.
 
 Results will be in the output directory (`/tmp/output`). There are two views of
 the data:
