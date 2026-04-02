@@ -112,17 +112,35 @@ def report(report_queue, input_directory, result_directory,
                 if not local_byte_range:
                     continue
 
-                # then try to consolidate the byte ranges
-                nb = None
+                # Then try to consolidate the byte ranges. This works
+                # well if there are no matches outside of the expected
+                # range. If there are, then some extra juggling needs
+                # to take place.
+                new_byte_range = None
                 sorted_local_byte_range = sorted(local_byte_range)
                 for lb_index, lb_value in enumerate(sorted_local_byte_range):
                     if lb_index == 0:
-                        nb = lb_value
+                        new_byte_range = lb_value
                         continue
-                    if lb_value[0] == nb[1] + (1 - overlap):
-                        nb = (nb[0], lb_value[1])
-                if nb:
-                    byte_ranges.append(nb)
+
+                    # Scenarios:
+                    #
+                    # 1. The byte range is a continuation of a previous byte range
+                    # 2. the byte range is (partially) covered so needs to be merged
+                    if lb_value[0] == new_byte_range[1] + (1 - overlap):
+                        new_byte_range = (new_byte_range[0], lb_value[1])
+                    elif lb_value[0] < new_byte_range[0]:
+                        if lb_value > new_byte_range[0]:
+                            if lb_value[1] > new_byte_range[1]:
+                                new_byte_range = (lb_value[0], lb_value[1])
+                            else:
+                                new_byte_range = (lb_value[0], new_byte_range[1])
+                    elif new_byte_range[0] < lb_value[0] < new_byte_range[1]:
+                        if lb_value[1] > new_byte_range[1]:
+                            new_byte_range = (new_byte_range[0], lb_value[1])
+
+                if new_byte_range:
+                    byte_ranges.append(new_byte_range)
 
                 # create the license detections for the licenses that
                 # were found.
