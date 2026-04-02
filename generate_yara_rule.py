@@ -221,7 +221,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             #
             # This should also be done when scanning files.
             tokens = rule_content.lower().split()
-            rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))
+            rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens)).strip()
             contents['cleaned'] = rule_content
 
             for content_type in CONTENT_TYPES:
