@@ -129,8 +129,8 @@ def report(report_queue, input_directory, result_directory,
                     # 2. the byte range is (partially) covered so needs to be merged
                     if lb_value[0] == new_byte_range[1] + (1 - overlap):
                         new_byte_range = (new_byte_range[0], lb_value[1])
-                    elif lb_value[0] < new_byte_range[0]:
-                        if lb_value > new_byte_range[0]:
+                    elif lb_value[0] <= new_byte_range[0]:
+                        if lb_value[1] > new_byte_range[0]:
                             if lb_value[1] > new_byte_range[1]:
                                 new_byte_range = (lb_value[0], lb_value[1])
                             else:
