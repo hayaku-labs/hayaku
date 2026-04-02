@@ -424,8 +424,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         for sequence_length in sequence_lengths:
             top_level_file = (output_directory / f'{content_type}_{sequence_length}.yara').resolve()
             with open(top_level_file, 'w') as top_level:
-                top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
-                top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
+                if rules_meta['rules']:
+                    top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
+                if licenses_meta['licenses']:
+                    top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
 
             # compile each rule set after changing to the rules
             # directory to make sure that the include statements work
