@@ -104,7 +104,6 @@ def report(report_queue, input_directory, result_directory,
                 # offset of each instance of each string that was found is at an offset
                 # that is already covered by another license text.
                 for s in license_match['strings']:
-                    covered = False
                     for inst in s['instances']:
                         inst_offset = inst['offset']
                         if not byte_ranges:
@@ -113,15 +112,15 @@ def report(report_queue, input_directory, result_directory,
 
                         # Check the offset of each instance of the found string to the byte ranges.
                         # If it can be found skip to the next instance.
+                        found = False
                         for b in byte_ranges:
                             if b[0] <= inst_offset <= b[1]:
                                 # This instance is already covered, so skip it
-                                covered = True
+                                found = True
                                 break
-                        if covered:
+                        if found:
                             continue
                         local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
-                        covered = False
 
                 # If no local byte range was found (meaning that every
                 # instance was covered) then it was a false positive.
