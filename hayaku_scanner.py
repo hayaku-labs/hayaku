@@ -115,7 +115,7 @@ def report(report_queue, input_directory, result_directory,
                 # Then try to consolidate the byte ranges. This works
                 # well if there are no matches outside of the expected
                 # range. If there are, then some extra juggling needs
-                # to take place.
+                # to be done, which is non-trivial.
                 new_byte_range = None
                 sorted_local_byte_range = sorted(local_byte_range)
                 for lb_index, lb_value in enumerate(sorted_local_byte_range):
@@ -125,8 +125,9 @@ def report(report_queue, input_directory, result_directory,
 
                     # Scenarios:
                     #
-                    # 1. The byte range is a continuation of a previous byte range
-                    # 2. the byte range is (partially) covered so needs to be merged
+                    # 1. the byte range is a continuation of a previous byte range
+                    # 2. the byte range is (partially) overlapping so needs to be merged
+                    # 3. the range is non-continuous. This is a false positive.
                     if lb_value[0] == new_byte_range[1] + (1 - overlap):
                         new_byte_range = (new_byte_range[0], lb_value[1])
                     elif lb_value[0] <= new_byte_range[0]:
