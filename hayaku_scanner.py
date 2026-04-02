@@ -82,33 +82,49 @@ def report(report_queue, input_directory, result_directory,
             # keep track of whatever was found.
             license_detections = []
 
-            # Walk the results. Prefer the biggest licenses first (be greedy!).
-            # This works because all the matches are exact matches (for now).
             # Store the location of the first and last bytes of the license
             # texts found so far.
             byte_ranges = []
-            for m in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
-                match_length = m['meta']['size']
-                overlap = m['meta']['overlap']
 
+            # Walk the results. Prefer the biggest licenses first (be greedy!).
+            # This works because all the matches are exact matches.
+            for license_match in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
+                match_length = license_match['meta']['size']
+                overlap = license_match['meta']['overlap']
+
+                # also store a local byte range to help find if matches are continuous.
                 local_byte_range = []
 
                 # Walk all the matched strings to find the earliest match of the first
                 # string in the license. The assumption is that the strings in the
                 # generated YARA rules are sorted, but these strings could appear multiple
-                # times in a file, or even in the same license text.
-                seen = False
-                for s in m['strings']:
+                # times in a file, or even in the same license text, at different offsets.
+                #
+                # The code below weeds out the false positives by looking to see if the
+                # offset of each instance of each string that was found is at an offset
+                # that is already covered by another license text.
+                for s in license_match['strings']:
+                    covered = False
                     for inst in s['instances']:
                         inst_offset = inst['offset']
-                        if byte_ranges:
-                            for b in byte_ranges:
-                                if b[0] <= inst_offset <= b[1]:
-                                    seen = True
-                                    break
-                        if not seen:
+                        if not byte_ranges:
                             local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+                            continue
 
+                        # Check the offset of each instance of the found string to the byte ranges.
+                        # If it can be found skip to the next instance.
+                        for b in byte_ranges:
+                            if b[0] <= inst_offset <= b[1]:
+                                # This instance is already covered, so skip it
+                                covered = True
+                                break
+                        if covered:
+                            continue
+                        local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+                        covered = False
+
+                # If no local byte range was found (meaning that every
+                # instance was covered) then it was a false positive.
                 if not local_byte_range:
                     continue
 
@@ -116,10 +132,10 @@ def report(report_queue, input_directory, result_directory,
                 # well if there are no matches outside of the expected
                 # range. If there are, then some extra juggling needs
                 # to be done, which is non-trivial.
-                new_byte_range = None
+                new_byte_range = ()
                 sorted_local_byte_range = sorted(local_byte_range)
-                for lb_index, lb_value in enumerate(sorted_local_byte_range):
-                    if lb_index == 0:
+                for lb_value in sorted_local_byte_range:
+                    if not new_byte_range:
                         new_byte_range = lb_value
                         continue
 
@@ -137,10 +153,19 @@ def report(report_queue, input_directory, result_directory,
                             new_byte_range = (lb_value[0], lb_value[1])
                         else:
                             new_byte_range = (lb_value[0], new_byte_range[1])
-                    elif new_byte_range[0] < lb_value[0] < new_byte_range[1]:
+                    elif new_byte_range[0] <= lb_value[0] < new_byte_range[1]:
                         # scenario 2
                         if lb_value[1] > new_byte_range[1]:
                             new_byte_range = (new_byte_range[0], lb_value[1])
+                    else:
+                        # scenario 3
+                        # Because the tuples with byte ranges are sorted it
+                        # can never happen that there are gaps. There could
+                        # be multiple instances.
+                        if new_byte_range:
+                            if (new_byte_range[1] - new_byte_range[0]) == match_length:
+                                byte_ranges.append(new_byte_range)
+                            new_byte_range = lb_value
 
                 if new_byte_range:
                     byte_ranges.append(new_byte_range)
@@ -150,11 +175,11 @@ def report(report_queue, input_directory, result_directory,
                 license_detection = {}
 
                 # get the name of the rule that matched
-                matched_rule = m['meta']['original']
+                matched_rule = license_match['meta']['original']
 
                 # search for the license metadata depending on the tag
                 # recorded in the match. Each rule has an associated tag.
-                if 'from_rule' in m['tags']:
+                if 'from_rule' in license_match['tags']:
                     # Rules need a double lookup: first the key in the rules metadata
                     # and then the corresponding license information in the license metadata.
                     license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
@@ -200,15 +225,15 @@ def report(report_queue, input_directory, result_directory,
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
                     if referenced_filenames:
                         license_detection['referenced'] = referenced_filenames
-                elif 'from_license' in m['tags']:
+                elif 'from_license' in license_match['tags']:
                     matched_license = licenses_meta['licenses'][matched_rule]
                     license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
                     original_rule = f'{matched_rule}.LICENSE'
 
-                if 'from_rule' in m['tags']:
+                if 'from_rule' in license_match['tags']:
                     rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
-                elif 'from_license' in m['tags']:
+                elif 'from_license' in license_match['tags']:
                     rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/{original_rule}"
                 license_detection['rule_url'] = rule_url
 
