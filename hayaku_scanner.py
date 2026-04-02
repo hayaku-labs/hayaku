@@ -185,7 +185,10 @@ def report(report_queue, input_directory, result_directory,
                     license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
                     original_rule = f'{matched_rule}.LICENSE'
 
-                rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
+                if 'from_rule' in m['tags']:
+                    rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
+                elif 'from_license' in m['tags']:
+                    rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/{original_rule}"
                 license_detection['rule_url'] = rule_url
 
                 # finally add the license detection to the list of license detections
