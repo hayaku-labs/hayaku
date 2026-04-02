@@ -221,7 +221,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             #
             # This should also be done when scanning files.
             tokens = rule_content.lower().split()
-            rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), tokens)).strip()
+            rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))).strip()
             contents['cleaned'] = rule_content
 
             for content_type in CONTENT_TYPES:
@@ -232,7 +232,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 if content_type == 'normal':
                     for c in required_phrases_not_cleaned:
                         content_tokens = c.split()
-                        required_phrases.add(" ".join(content_tokens))
+                        required_phrases.add(" ".join(filter(lambda x: len(x) >= 1, content_tokens)))
                 elif content_type == 'cleaned':
                     for c in required_phrases_not_cleaned:
                         content_tokens = c.lower().split()
@@ -258,7 +258,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         window = 0
                         content_tokens_seen = set()
                         while True:
-                            content_token = " ".join(content_split[window:window+sequence_length])
+                            content_token = " ".join(filter(lambda x: len(x) >= 1, content_split[window:window+sequence_length])).strip()
                             if content_token not in content_tokens_seen:
                                 content.append(content_token)
                                 content_tokens_seen.add(content_token)
