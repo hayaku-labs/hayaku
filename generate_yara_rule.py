@@ -47,7 +47,6 @@ def write_file(out_name, required_phrases, content, meta,
         yara_file.write('\n    strings:\n\n')
 
         counter = 1
-        strings = sorted(required_phrases)
 
         for s in required_phrases:
             try:

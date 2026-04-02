@@ -84,19 +84,45 @@ def report(report_queue, input_directory, result_directory,
 
             # Walk the results. Prefer the biggest licenses first (be greedy!).
             # This works because all the matches are exact matches (for now).
+            # Store the location of the first and last bytes of the license
+            # texts found so far.
             byte_ranges = []
-            counter = 0
             for m in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
                 match_length = m['meta']['size']
+                overlap = m['meta']['overlap']
+
+                local_byte_range = []
 
                 # Walk all the matched strings to find the earliest match of the first
                 # string in the license. The assumption is that the strings in the
                 # generated YARA rules are sorted, but these strings could appear multiple
                 # times in a file, or even in the same license text.
+                seen = False
                 for s in m['strings']:
-                    #print(counter, s['instances'])
-                    pass
-                counter += 1
+                    for inst in s['instances']:
+                        inst_offset = inst['offset']
+                        if byte_ranges:
+                            for b in byte_ranges:
+                                if b[0] <= inst_offset <= b[1]:
+                                    seen = True
+                                    break
+                        if not seen:
+                            local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+
+                if not local_byte_range:
+                    continue
+
+                # then try to consolidate the byte ranges
+                nb = None
+                sorted_local_byte_range = sorted(local_byte_range)
+                for lb_index, lb_value in enumerate(sorted_local_byte_range):
+                    if lb_index == 0:
+                        nb = lb_value
+                        continue
+                    if lb_value[0] == nb[1] + (1 - overlap):
+                        nb = (nb[0], lb_value[1])
+                if nb:
+                    byte_ranges.append(nb)
 
                 # create the license detections for the licenses that
                 # were found.
