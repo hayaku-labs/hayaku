@@ -400,7 +400,7 @@ need further investigation.
 
 Added:
 
-* `scancode`: the Git revision of the version of ScanCode toolkit the rules were
+* `scancode`: the Git revision of the version of ScanCode Toolkit the rules were
   extracted from. This is the same value that is passed to
   `generate_yara_rule.py`.
 * `token_sequence`: the token sequence length used during matching. This value
@@ -411,6 +411,12 @@ Added:
   reused or invalidated.
 * `tool versions`: this is a list of tool/version combinations to make
   debugging easier.
+
+Different:
+
+* `matched_length`: this is the number of words that is matched. It seems that
+  in ScanCode Toolkit some filtering is taking place and word count isn't the
+  exact same.
 
 ## License detections for referenced files
 
