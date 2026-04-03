@@ -1,5 +1,5 @@
 click
 Pygments
 python-frontmatter
-tlsh
+py-tlsh
 yara-python
