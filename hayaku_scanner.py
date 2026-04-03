@@ -271,9 +271,11 @@ def report(report_queue, input_directory, result_directory,
                     num_lines = len(license_buffer[:ofs].splitlines())
                     license_detection['start_line'] = num_lines
 
-                license_detection['matched_length'] = match_length
-                license_detection['rule_identifier'] = original_rule
+                # store the matched_length in words
+                license_detection['matched_length'] = license_match['meta']['words']
 
+                # rule identifier and rule URL
+                license_detection['rule_identifier'] = original_rule
                 if 'from_rule' in license_match['tags']:
                     rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
                 elif 'from_license' in license_match['tags']:

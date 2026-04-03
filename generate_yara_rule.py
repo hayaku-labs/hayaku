@@ -27,7 +27,7 @@ CONTENT_TYPES = ['cleaned']
 
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
-               tag, file_size, token_overlap):
+               tag, file_size, token_overlap, words):
     with open(out_name, 'w') as yara_file:
         # first the rule name, with a tag
         yara_file.write(f'rule {rule_name}: {tag}\n')
@@ -42,6 +42,7 @@ def write_file(out_name, required_phrases, content, meta,
         yara_file.write(f'        overlap = {token_overlap}\n')
         yara_file.write(f'        sequence = {sequence_length}\n')
         yara_file.write(f'        size = {file_size}\n')
+        yara_file.write(f'        words = {words}\n')
 
         # then the strings from the content
         yara_file.write('\n    strings:\n\n')
@@ -249,7 +250,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                     if sequence_length == 1:
                         # split the content, add to a set, ignore small (== slow) tokens
-                        content_split = filter(lambda x: len(x) > 1, rule_content.split())
+                        content_split = list(filter(lambda x: len(x) > 1, rule_content.split()))
                         content = list(set(content_split))
                     else:
                         # split the content and use a sliding window so there is always
@@ -268,6 +269,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                             window -= token_overlap
 
                     if content:
+                        # The number of words, which is used to record the
+                        # number of words that were matched
+                        words = len(content_split)
+
                         # Placeholder for a possible future feature to do partial matches
                         no_partial_matches = True
 
@@ -277,9 +282,13 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                                 'type': content_type
                                }
 
+                        # write the YARA file. A few values in the "meta" section
+                        # need to be written as integers, so they are passed as separate
+                        # parameters. This is quite ugly and should be refactored TODO
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_rule', len(rule_content), token_overlap)
+                                   'from_rule', len(rule_content), token_overlap,
+                                   words)
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
@@ -414,9 +423,13 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                                 'type': content_type,
                                }
 
+                        # write the YARA file. A few values in the "meta" section
+                        # need to be written as integers, so they are passed as separate
+                        # parameters. This is quite ugly and should be refactored TODO
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_license', len(rule_content), token_overlap)
+                                   'from_license', len(rule_content), token_overlap,
+                                   words)
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
