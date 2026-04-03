@@ -90,8 +90,9 @@ def report(report_queue, input_directory, result_directory,
             # This is needed to eventually find the line numbers of each of the
             # licenses that were found and report them.
             with open(source_file, 'rb') as in_file:
-                license_buf = bytearray(source_file.stat().st_size)
-                in_file.readinto(license_buf)
+                license_buffer = bytearray(source_file.stat().st_size)
+                in_file.readinto(license_buffer)
+                license_buffer = license_buffer.lower()
 
             # Walk the results. Prefer the biggest licenses first (be greedy!).
             # This works because all the matches are exact matches.
@@ -252,6 +253,17 @@ def report(report_queue, input_directory, result_directory,
                 #
                 # For this it is necessary to find the first string that will
                 # match. The first string can be grabbed from the rule.
+                for s in license_match['strings']:
+                    if s['identifier'] != '$string1':
+                        continue
+                    for inst in s['instances']:
+                        matched_data = inst['matched_data']
+                        break
+
+                ofs = (license_buffer.find(matched_data, new_byte_range[0]))
+                if ofs != -1:
+                    num_lines = len(license_buffer[:ofs].splitlines())
+                    license_detection['start_line'] = num_lines
 
                 # finally add the license detection to the list of license detections
                 license_detections.append(license_detection)
