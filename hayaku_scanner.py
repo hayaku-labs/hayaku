@@ -177,6 +177,8 @@ def report(report_queue, input_directory, result_directory,
                 if new_byte_range:
                     if (new_byte_range[1] - new_byte_range[0]) == match_length:
                         byte_ranges.append(new_byte_range)
+                    else:
+                        continue
 
                 # create the license detections for the licenses that
                 # were found.
