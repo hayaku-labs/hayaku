@@ -254,11 +254,11 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                     else:
                         # split the content and use a sliding window so there is always
                         # some overlap between the strings being added.
-                        content_split = rule_content.split()
+                        content_split = list(filter(lambda x: len(x) >= 1, rule_content.split()))
                         window = 0
                         content_tokens_seen = set()
                         while True:
-                            content_token = " ".join(filter(lambda x: len(x) >= 1, content_split[window:window+sequence_length])).strip()
+                            content_token = " ".join(content_split[window:window+sequence_length]).strip()
                             if content_token not in content_tokens_seen:
                                 content.append(content_token)
                                 content_tokens_seen.add(content_token)
