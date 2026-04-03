@@ -427,7 +427,14 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
                 scan_queue.task_done()
                 continue
 
-            matches = rules.match(data=content, timeout=60)
+            try:
+                matches = rules.match(data=content, timeout=60)
+            except yara.TimeoutError as e:
+                scan_meta['success'] = False
+                scan_meta['error'] = {'message': 'error', 'reason': 'time out'}
+                report_queue.put((scan_meta, source_file, meta, []))
+                scan_queue.task_done()
+                continue
 
             if matches:
                 # YARA match objects cannot be pickled, so first rework to a regular dict
