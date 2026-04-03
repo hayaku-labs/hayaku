@@ -48,7 +48,7 @@ def write_file(out_name, required_phrases, content, meta,
 
         counter = 1
 
-        for s in required_phrases:
+        for s in sorted(required_phrases):
             try:
                 s_translated = s.translate(ESCAPE)
                 yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
