@@ -431,7 +431,7 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
                 matches = rules.match(data=content, timeout=60)
             except yara.TimeoutError as e:
                 scan_meta['success'] = False
-                scan_meta['error'] = {'message': 'error', 'reason': 'time out'}
+                scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
                 report_queue.put((scan_meta, source_file, meta, []))
                 scan_queue.task_done()
                 continue
