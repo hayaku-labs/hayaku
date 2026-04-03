@@ -69,7 +69,7 @@ def report(report_queue, input_directory, result_directory,
         if not scan_meta['success']:
             print(f"Could not process {source_file}: {scan_meta['error']['message']}", file=sys.stderr)
             license_report['scan_error'] = scan_meta['error']
-        else:
+        elif matches:
             if verbose:
                 print(f"Match found for {source_file}")
                 sys.stdout.flush()
@@ -436,10 +436,10 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
                 scan_queue.task_done()
                 continue
 
+            # YARA match objects cannot be pickled, so first rework to a regular dict
+            # https://github.com/VirusTotal/yara-python/issues/84
+            matches_cleaned = []
             if matches:
-                # YARA match objects cannot be pickled, so first rework to a regular dict
-                # https://github.com/VirusTotal/yara-python/issues/84
-                matches_cleaned = []
                 for m in matches:
                     match_object = {}
                     match_object['rule'] = m.rule
@@ -469,6 +469,9 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
 
                     match_object['strings'] = matched_strings
                     matches_cleaned.append(match_object)
+                scan_meta['success'] = True
+                report_queue.put((scan_meta, source_file, meta, matches_cleaned))
+            else:
                 scan_meta['success'] = True
                 report_queue.put((scan_meta, source_file, meta, matches_cleaned))
         scan_queue.task_done()
