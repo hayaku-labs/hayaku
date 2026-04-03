@@ -86,6 +86,13 @@ def report(report_queue, input_directory, result_directory,
             # texts found so far.
             byte_ranges = []
 
+            # Open the file again in binary read only mode and keep a copy.
+            # This is needed to eventually find the line numbers of each of the
+            # licenses that were found and report them.
+            with open(source_file, 'rb') as in_file:
+                license_buf = bytearray(source_file.stat().st_size)
+                in_file.readinto(license_buf)
+
             # Walk the results. Prefer the biggest licenses first (be greedy!).
             # This works because all the matches are exact matches.
             for license_match in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
@@ -235,6 +242,16 @@ def report(report_queue, input_directory, result_directory,
                 elif 'from_license' in license_match['tags']:
                     rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/{original_rule}"
                 license_detection['rule_url'] = rule_url
+
+                # Now try to find the line number for the match. This is a bit
+                # trickier, as the input has been "cleaned" and all newlines
+                # were removed. Although the offset is known (from the new_bytes_range
+                # data structure) it is most likely not correct because of the removed
+                # characters. The offset from the match will never be more than the
+                # actual offset in the file.
+                #
+                # For this it is necessary to find the first string that will
+                # match. The first string can be grabbed from the rule.
 
                 # finally add the license detection to the list of license detections
                 license_detections.append(license_detection)
