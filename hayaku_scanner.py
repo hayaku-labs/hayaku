@@ -278,7 +278,7 @@ def report(report_queue, input_directory, result_directory,
                 # finally add the license detection to the list of license detections
                 license_detections.append(license_detection)
 
-            license_report['license_detections'] = license_detections
+            license_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
             license_report['copyrights'] = []
             license_report['holders'] = []
             license_report['authors'] = []
