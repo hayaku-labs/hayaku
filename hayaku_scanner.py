@@ -312,13 +312,16 @@ def report(report_queue, input_directory, result_directory,
         report_queue.task_done()
 
 
-def match_yara(scan_queue, report_queue, rules, rule_type, comments_only):
+def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
     '''Match a single file with YARA rules, after optional filtering'''
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256', 'md5', 'sha1']
 
     # read data in blocks of 10 MiB
     read_size = 10485760
+
+    # load YARA rules
+    rules = yara.load(rules_file)
 
     while True:
         source_file = scan_queue.get()
@@ -485,7 +488,7 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
         print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
-    # try to load the rules with YARA
+    # try to load the rules with YARA to see if it can be succesfully loaded
     try:
         rules = yara.load(str(rules_file))
     except yara.Error as e:
@@ -533,7 +536,7 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
 
     for i in range(0, jobs):
         p = multiprocessing.Process(target=match_yara,
-                args=(scan_queue, report_queue, rules, rule_type, comments_only))
+                args=(scan_queue, report_queue, str(rules_file), rule_type, comments_only))
         process_pool.append(p)
 
     for p in process_pool:
