@@ -261,6 +261,15 @@ def report(report_queue, input_directory, result_directory,
                         break
 
                 ofs = (license_buffer.find(matched_data, new_byte_range[0]))
+                if ofs == -1:
+                    # try again, but with a smaller search string
+                    while True:
+                        matched_data = matched_data[:len(matched_data)//2]
+                        ofs = (license_buffer.find(matched_data, new_byte_range[0]))
+                        if ofs != -1:
+                            break
+                        if len(matched_data) == 1:
+                            break
                 if ofs != -1:
                     num_lines = len(license_buffer[:ofs].splitlines())
                     license_detection['start_line'] = num_lines
