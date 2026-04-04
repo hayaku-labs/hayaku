@@ -587,8 +587,10 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
             except Exception:
                 pass
         for f in sorted(files):
-            # add files to the queue, except symbolic links to directories
-            if (directory / f).is_dir():
+            # add files to the queue, except things that are not files
+            # (pipe, FIFO, etc.). Symbolic links to actual files are
+            # included. Probably these should not be included as such TODO
+            if not (directory / f).is_file():
                 continue
             scan_queue.put(directory / f)
 
