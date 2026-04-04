@@ -25,6 +25,8 @@ ESCAPE = str.maketrans({'"': '\\"',
 #CONTENT_TYPES = ['cleaned', 'normal']
 CONTENT_TYPES = ['cleaned']
 
+STRIP_CHARS = string.punctuation.replace('+', '')
+
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
                tag, file_size, token_overlap, words):
@@ -136,8 +138,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     licenses_output_base_directory = output_directory / 'licenses'
     licenses_output_base_directory.mkdir(exist_ok=True)
 
-    strip_chars = string.punctuation.replace('+', '')
-
     # cleanup to avoid possible errors, as later these files are
     # opened as "append", so it is easy to get duplicates when doing
     # multiple runs in sequence.
@@ -222,7 +222,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             #
             # This should also be done when scanning files.
             tokens = rule_content.lower().split()
-            rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(strip_chars).lstrip('+'), tokens))).strip()
+            rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens))).strip()
             contents['cleaned'] = rule_content
 
             for content_type in CONTENT_TYPES:
@@ -237,7 +237,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 elif content_type == 'cleaned':
                     for c in required_phrases_not_cleaned:
                         content_tokens = c.lower().split()
-                        required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))).strip()
+                        required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
                         required_phrases.add(required_content)
                 for sequence_length in sequence_lengths:
                     # store the token sequences
@@ -374,7 +374,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             #
             # This should also be done when scanning files.
             content_tokens = rule_content.lower().split()
-            rule_content = " ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens))
+            rule_content = " ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))
             license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
             contents['cleaned'] = rule_content
 
@@ -390,7 +390,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 elif content_type == 'cleaned':
                     for c in required_phrases_not_cleaned:
                         content_tokens = c.lower().split()
-                        required_phrases.add(" ".join(map(lambda x: x.strip(strip_chars).lstrip('+'), content_tokens)))
+                        required_phrases.add(" ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens)))
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = []
