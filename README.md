@@ -439,6 +439,38 @@ tool would take this information, check if there is a file with the same name
 as the referenced name, fetches the license information for that file and
 integrate the license information of the file and of all the referenced files.
 
+# Performance testing
+
+To find rules that are not performing well, or files that are problematic,
+the Hayaku scanner can be run with the `-v` flag, which will print some simple
+statistics about which file was scanned, whether or not there was a match and
+how long processing a single file took, for example:
+
+```
+$ python hayaku_scanner.py -i ~/git/glibc -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/glibc --verbose > /tmp/glibc-stats
+```
+
+The file `/tmp/glibc-stats` can then be searched using a few simple shell
+commands:
+
+```
+$ grep duration /tmp/glibc-stats  | sort | tail
+```
+
+which will print the files that took the longest time to process:
+
+```
+0:00:01.391387 Scan duration /home/armijn/git/glibc/math/libm-test-compat_fromfp.inc
+0:00:01.395227 Scan duration /home/armijn/git/glibc/math/libm-test-compat_fromfpx.inc
+0:00:01.558729 Scan duration /home/armijn/git/glibc/math/libm-test-fromfp.inc
+0:00:01.589146 Scan duration /home/armijn/git/glibc/math/libm-test-fromfpx.inc
+0:00:01.782884 Scan duration /home/armijn/git/glibc/localedata/locales/iso14651_t1_common
+0:00:01.977382 Scan duration /home/armijn/git/glibc/math/auto-libm-test-out-pow
+0:00:02.182916 Scan duration /home/armijn/git/glibc/ChangeLog.old/ChangeLog.19
+0:00:02.323761 Scan duration /home/armijn/git/glibc/ChangeLog.old/ChangeLog.23
+0:00:05.165736 Scan duration /home/armijn/git/glibc/ChangeLog.old/ChangeLog.18
+0:00:16.762826 Scan duration /home/armijn/git/glibc/.git/objects/pack/pack-e3a4b4ba7f753fc6f8b208af61d6545261583569.pack
+```
 
 [yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
