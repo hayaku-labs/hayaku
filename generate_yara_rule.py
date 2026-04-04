@@ -261,7 +261,15 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         while True:
                             content_token = " ".join(content_split[window:window+sequence_length]).strip()
                             if content_token not in content_tokens_seen:
-                                content.append(content_token)
+                                if len(content_token) == 1:
+                                    # if the last taken happens to be a single character
+                                    # then add it to the previous token sequence, if that
+                                    # one exists. If it doesn't, then this is a very bad
+                                    # rule that should not exist.
+                                    if content:
+                                        content[len(content) - 1] += f" {content_token}"
+                                else:
+                                    content.append(content_token)
                                 content_tokens_seen.add(content_token)
                             window += sequence_length
                             if window >= len(content_split):
@@ -405,7 +413,15 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         while True:
                             content_token = " ".join(content_split[window:window+sequence_length])
                             if content_token not in content_tokens_seen:
-                                content.append(content_token)
+                                if len(content_token) == 1:
+                                    # if the last taken happens to be a single character
+                                    # then add it to the previous token sequence, if that
+                                    # one exists. If it doesn't, then this is a very bad
+                                    # rule that should not exist.
+                                    if content:
+                                        content[len(content) - 1] += f" {content_token}"
+                                else:
+                                    content.append(content_token)
                                 content_tokens_seen.add(content_token)
                             window += sequence_length
                             if window >= len(content_split):

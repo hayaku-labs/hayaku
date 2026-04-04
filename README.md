@@ -310,6 +310,12 @@ currently all matches are actually exact matches (there is no mechanism to
 do partial matches or fuzzy matches) it probably doesn't hurt to have no
 overlap at all.
 
+There is one exception where the token sequence might be one word more than the
+given token sequence, namely when the token sequence is 0 and the very last
+token sequence is a single character. This character will be added to the
+previous token sequence, as a YARA rule with a single character can be a big
+performance hit.
+
 ## Caching data
 
 Reusing previous data is something that Scancode Toolkit currently does not
