@@ -27,6 +27,7 @@ CONTENT_TYPES = ['cleaned']
 
 STRIP_CHARS = string.punctuation.replace('+', '')
 
+
 def write_file(out_name, required_phrases, content, meta,
                rule_name, sequence_length, no_partial_matches,
                tag, file_size, token_overlap, words):
@@ -295,7 +296,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         # parameters. This is quite ugly and should be refactored TODO
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_rule', len(rule_content), token_overlap,
+                                   'from_rule', len(rule_content.encode()), token_overlap,
                                    words)
 
                         # add an include statement to the top level file
@@ -374,7 +375,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             #
             # This should also be done when scanning files.
             content_tokens = rule_content.lower().split()
-            rule_content = " ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))
+            rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
             license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
             contents['cleaned'] = rule_content
 
@@ -448,7 +449,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         # parameters. This is quite ugly and should be refactored TODO
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_license', len(rule_content), token_overlap,
+                                   'from_license', len(rule_content.encode()), token_overlap,
                                    words)
 
                         # add an include statement to the top level file
