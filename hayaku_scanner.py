@@ -587,7 +587,9 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
             except Exception:
                 pass
         for f in sorted(files):
-            # add files to the queue
+            # add files to the queue, except symbolic links to directories
+            if (directory / f).is_dir():
+                continue
             scan_queue.put(directory / f)
 
     scan_queue.join()
