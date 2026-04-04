@@ -4,6 +4,7 @@
 # Licensed under the terms of the Apache 2.0 license
 # SPDX-License-Identifier: Apache-2.0
 
+import datetime
 import hashlib
 import json
 import multiprocessing
@@ -315,7 +316,7 @@ def report(report_queue, input_directory, result_directory,
         report_queue.task_done()
 
 
-def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
+def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only, verbose):
     '''Match a single file with YARA rules, after optional filtering'''
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256', 'md5', 'sha1']
@@ -332,6 +333,11 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
         file_size = source_file.stat().st_size
 
         scan_meta = {}
+
+        if verbose:
+            scanning_start = datetime.datetime.now(datetime.UTC)
+            print(f"{scanning_start} Scanning start {source_file}")
+            sys.stdout.flush()
 
         # open the file, compute hashes, guess the programming
         # language and match with YARA
@@ -376,6 +382,12 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
 
             # skip some known extensions, mostly archives
             if source_file.suffix.lower() in SKIP_EXTENSIONS:
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
+
                 scan_meta['success'] = False
                 scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
                 report_queue.put((scan_meta, source_file, meta, []))
@@ -474,6 +486,13 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only):
             else:
                 scan_meta['success'] = True
                 report_queue.put((scan_meta, source_file, meta, matches_cleaned))
+
+        if verbose:
+            scanning_end = datetime.datetime.now(datetime.UTC)
+            print(f"{scanning_end} Scanning end {source_file}")
+            print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+            sys.stdout.flush()
+
         scan_queue.task_done()
 
 
@@ -549,7 +568,8 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
 
     for i in range(0, jobs):
         p = multiprocessing.Process(target=match_yara,
-                args=(scan_queue, report_queue, str(rules_file), rule_type, comments_only))
+                args=(scan_queue, report_queue, str(rules_file), rule_type,
+                      comments_only, verbose))
         process_pool.append(p)
 
     for p in process_pool:
