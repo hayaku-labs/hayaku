@@ -413,6 +413,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                             window -= token_overlap
 
                     if content:
+                        # The number of words, which is used to record the
+                        # number of words that were matched
+                        words = len(content_split)
+
                         # Placeholder for a possible future feature to do partial matches
                         no_partial_matches = True
 
