@@ -28,6 +28,8 @@ STRIP_CHARS = string.punctuation.replace('+', '')
 # although (some) hashes will be computed for them.
 SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
 
+SKIP_DIRECTORIES = set(['.git'])
+
 # Lots of encodings that the data could possibly be in. Use these
 # for decoding and translating into UTF-8. This is not guaranteed
 # to work and not extensive, but it is better than nothing.
@@ -577,7 +579,13 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
 
     # now walk the input directory, and scan each file. This will later be
     # turned into a proper multiprocessed version with a queue
-    for directory, _, files in input_directory.walk():
+    for directory, subdirectories, files in input_directory.walk():
+        for s in SKIP_DIRECTORIES:
+            try:
+                pos = subdirectories.index(s)
+                del subdirectories[pos]
+            except Exception:
+                pass
         for f in sorted(files):
             # add files to the queue
             scan_queue.put(directory / f)
