@@ -623,17 +623,9 @@ def main(input_directory, out_directory, rules_file, jobs,
 
     comments_only = False
 
-    for i in range(0, jobs):
-        p = multiprocessing.Process(target=match_yara,
-                args=(scan_queue, report_queue, str(rules_file), rule_type,
-                      out_directory, comments_only, cache, verbose))
-        process_pool.append(p)
-
-    for p in process_pool:
-        p.start()
-
     # now walk the input directory, and scan each file. This will later be
     # turned into a proper multiprocessed version with a queue
+    num_files = 0
     for directory, subdirectories, files in input_directory.walk():
         for s in SKIP_DIRECTORIES:
             try:
@@ -648,6 +640,16 @@ def main(input_directory, out_directory, rules_file, jobs,
             if not (directory / f).is_file():
                 continue
             scan_queue.put(directory / f)
+            num_files += 1
+
+    for i in range(0, min(jobs, num_files)):
+        p = multiprocessing.Process(target=match_yara,
+                args=(scan_queue, report_queue, str(rules_file), rule_type,
+                      out_directory, comments_only, cache, verbose))
+        process_pool.append(p)
+
+    for p in process_pool:
+        p.start()
 
     scan_queue.join()
     report_queue.join()
