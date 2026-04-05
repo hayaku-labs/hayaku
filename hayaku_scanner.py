@@ -53,7 +53,7 @@ TLSH_MAXIMUM = 20971520
 
 
 def report(report_queue, input_directory, result_directory,
-           licenses_meta, rules_meta, purl, verbose):
+           licenses_meta, rules_meta, purl, cache, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
         # Grab a result from the report queue
@@ -340,13 +340,15 @@ def report(report_queue, input_directory, result_directory,
         # create a directory structure so there aren't potentially
         # millions of files in a single directory. Create the directories
         # on demand to save inodes (this might be an issue on some file systems.
-        out_directory = result_directory / 'sha256' / file_hashes['sha256'][0] / file_hashes['sha256'][1]
+        out_directory = result_directory / 'sha256' / file_hashes['sha256'][0] / file_hashes['sha256'][1] / file_hashes['sha256'][2]
         out_directory.mkdir(exist_ok=True, parents=True)
 
-        # write results as JSON
+        # write results as JSON. Don't overwrite results that already exist
+        # unless 'cache' is set to False.
         report_file = out_directory / f'{file_hashes['sha256']}.json'
-        with open(report_file, 'w') as outfile:
-            json.dump(license_report, outfile, indent=4)
+        if not (cache and report_file.exists()):
+            with open(report_file, 'w') as outfile:
+                json.dump(license_report, outfile, indent=4)
 
         # symlink the results
         rel_path = source_file.relative_to(input_directory)
@@ -359,7 +361,8 @@ def report(report_queue, input_directory, result_directory,
         report_queue.task_done()
 
 
-def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only, verbose):
+def match_yara(scan_queue, report_queue, rules_file, rule_type, result_directory,
+               comments_only, cache, verbose):
     '''Match a single file with YARA rules, after optional filtering'''
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256', 'md5', 'sha1']
@@ -394,8 +397,8 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only, v
             if file_size <= TLSH_MAXIMUM:
                 tlsh_hash = tlsh.Tlsh()
 
-            # then read the data and compute various hashes for the file, so data
-            # can be cached for later use
+            # then read the data and compute various hashes for the file,
+            # so data can be cached for later use
             file_content = b''
             bytes_processed = 0
             scanbytes = bytearray(read_size)
@@ -423,6 +426,16 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only, v
 
             meta['file_hashes'] = hash_results
 
+            if cache:
+                # Reuse results instead of rescanning
+                license_hash = hash_results['sha256']
+                old_result = result_directory / 'sha256' / license_hash[0] / license_hash[1] / license_hash[2] / f'{license_hash}.json'
+                if old_result.exists():
+                    scan_meta['success'] = True
+                    report_queue.put((scan_meta, source_file, meta, []))
+                    scan_queue.task_done()
+                    continue
+
             # skip some known extensions, mostly archives
             if source_file.suffix.lower() in SKIP_EXTENSIONS:
                 if verbose:
@@ -445,8 +458,6 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only, v
                 pass
 
             meta['programming_language'] = programming_language
-
-            # TODO: reuse results instead of rescanning
 
             # TODO: extract comments from files based on extension
             # and scan the comments instead as that is the most likely
@@ -551,8 +562,10 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, comments_only, v
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
+@click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--verbose', '-v', is_flag=True)
-def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, verbose):
+def main(input_directory, out_directory, rules_file, jobs,
+         ignore_list, purl, cache, verbose):
     '''Scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -603,8 +616,9 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
     process_pool = []
 
     # add the process for the reporting queue
-    p = multiprocessing.Process(target=report, args=(report_queue, input_directory, out_directory,
-                                                     licenses_meta, rules_meta, purl, verbose))
+    p = multiprocessing.Process(target=report, args=(report_queue, input_directory,
+                                                     out_directory, licenses_meta, rules_meta,
+                                                     purl, cache, verbose))
     process_pool.append(p)
 
     comments_only = False
@@ -612,7 +626,7 @@ def main(input_directory, out_directory, rules_file, jobs, ignore_list, purl, ve
     for i in range(0, jobs):
         p = multiprocessing.Process(target=match_yara,
                 args=(scan_queue, report_queue, str(rules_file), rule_type,
-                      comments_only, verbose))
+                      out_directory, comments_only, cache, verbose))
         process_pool.append(p)
 
     for p in process_pool:
