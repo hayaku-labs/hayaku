@@ -56,12 +56,15 @@ def report(report_queue, input_directory, result_directory,
            licenses_meta, rules_meta, purl, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
+        # Grab a result from the report queue
         scan_meta, source_file, meta, matches = report_queue.get()
         file_hashes = meta['file_hashes']
 
-        # create a report similar to ScanCode Toolkit
-        # for a single file. See README.md for the differences
-        # with the regular ScanCode Toolkit reports.
+        # Create a report similar to ScanCode Toolkit
+        # for every single file. See README.md for the differences
+        # with the regular ScanCode Toolkit reports. Every report will
+        # include the type (always 'file'), the file hashes and some
+        # metadata about the scan environment.
         license_report = {'type': 'file',
                           'hashes': file_hashes,
                           'scancode': licenses_meta['git'],
@@ -77,8 +80,15 @@ def report(report_queue, input_directory, result_directory,
                 print(f"Match found for {source_file}")
                 sys.stdout.flush()
 
+            # For successful matches record some more metadata about the rules
             license_report['token_sequence'] = matches[0]['meta']['sequence']
             license_report['token_overlap'] = matches[0]['meta']['overlap']
+
+            # Record the programming language that pygments thinks the file was
+            # written in. This is not perfect as pygments (as currently used)
+            # depends on the file extension. As files could have been renamed to
+            # use a different extension this data could in fact be a bit
+            # non-deterministic.
             license_report['programming language'] = meta['programming_language']
 
             # As multiple licenses can be found and need to be reported
@@ -86,7 +96,8 @@ def report(report_queue, input_directory, result_directory,
             license_detections = []
 
             # Store the location of the first and last bytes of the license
-            # texts found so far.
+            # texts found so far. This range will be used to weed out the false
+            # positives.
             byte_ranges = []
 
             # Open the file again in binary read only mode and keep a copy.
@@ -103,26 +114,33 @@ def report(report_queue, input_directory, result_directory,
                 match_length = license_match['meta']['size']
                 overlap = license_match['meta']['overlap']
 
-                # also store a local byte range to help find if matches are continuous.
+                # also store a local byte range for the license matches
+                # to help find if matches are continuous.
                 local_byte_range = []
 
                 # Walk all the matched strings to find the earliest match of the first
-                # string in the license. The assumption is that the strings in the
-                # generated YARA rules are sorted, but these strings could appear multiple
-                # times in a file, or even in the same license text, at different offsets.
+                # string in the license. The strings in the generated YARA rules are sorted,
+                # but these strings could appear multiple times in a file, or even in the
+                # same license text, at different offsets. The "required phrases" could appear
+                # anywhere, so it isn't guaranteed that the reported matches are in the same
+                # order.
                 #
                 # The code below weeds out the false positives by looking to see if the
                 # offset of each instance of each string that was found is at an offset
-                # that is already covered by another license text.
+                # that is already covered by another license text. If it isn't found, then
+                # the byte range of the match is added to the local byte range for further
+                # processing.
                 for s in license_match['strings']:
                     for inst in s['instances']:
                         inst_offset = inst['offset']
                         if not byte_ranges:
+                            # No previous license text was found, so add
+                            # the data to the local byte range.
                             local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
                             continue
 
-                        # Check the offset of each instance of the found string to the byte ranges.
-                        # If it can be found skip to the next instance.
+                        # Check the offset of each instance of the found string to
+                        # the byte ranges. If it can be found skip to the next instance.
                         found = False
                         for b in byte_ranges:
                             if b[0] <= inst_offset <= b[1]:
@@ -133,12 +151,13 @@ def report(report_queue, input_directory, result_directory,
                             continue
                         local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
 
-                # If no local byte range was found (meaning that every
-                # instance was covered) then it was a false positive.
+                # If no local byte range was found (meaning that every token
+                # sequence of the license text was covered) then the match
+                # was a false positive.
                 if not local_byte_range:
                     continue
 
-                # store the licenses that were detected. This is needed
+                # Store the licenses that were detected. This is needed
                 # in case there are two copies of a license rule, or when
                 # there are two licenses that significantly overlap, example
                 # the license in the Ofrak Git repository.
@@ -158,8 +177,12 @@ def report(report_queue, input_directory, result_directory,
                     # Scenarios:
                     #
                     # 1. the byte range is a continuation of a previous byte range
-                    # 2. the byte range is (partially) overlapping so needs to be merged
-                    # 3. the range is non-continuous. This is a false positive.
+                    # 2. the byte range is (partially) overlapping so needs to be merged.
+                    #    An example of this is the required phrases followed by the normal
+                    #    strings. Because the required phrases are matched first they
+                    #    could also appear first in the list.
+                    # 3. the range is non-continuous. Either it is a full license text
+                    #    followed by other data, or it is a false positive.
                     if lb_value[0] == new_byte_range[1] + (1 - overlap):
                         # scenario 1
                         new_byte_range = (new_byte_range[0], lb_value[1])
@@ -177,7 +200,10 @@ def report(report_queue, input_directory, result_directory,
                         # scenario 3
                         # Because the tuples with byte ranges are sorted it
                         # can never happen that there are gaps. There could
-                        # be multiple instances.
+                        # be multiple instances, so first check if the license
+                        # text so far is a complete license text. If so, add
+                        # it to the list of detected licenses, otherwise skip
+                        # to the next instance.
                         if new_byte_range:
                             if (new_byte_range[1] - new_byte_range[0]) == match_length:
                                 detected.append(new_byte_range)
@@ -192,14 +218,18 @@ def report(report_queue, input_directory, result_directory,
                         if not detected:
                            continue
 
-                # get the name of the rule that matched
+                # Now create the actual reports for all the licenses.
+                # First get the name of the rule that matched
                 matched_rule = license_match['meta']['original']
 
-                # search for the license metadata depending on the tag
-                # recorded in the match. Each rule has an associated tag.
+                # search for the license metadata of the matched rule depending on
+                # the tag recorded in the match. Each rule has an associated tag:
+                # "from_rule" (created from a ScanCode Toolkit .RULE file) or
+                # "from_license" (created from a ScanCode Toolkit .LICENSE file)
                 if 'from_rule' in license_match['tags']:
                     # Rules need a double lookup: first the key in the rules metadata
-                    # and then the corresponding license information in the license metadata.
+                    # and then the corresponding license information in the license
+                    # JSON metadata.
                     license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
 
                     original_rule = f'{matched_rule}.RULE'
@@ -228,7 +258,7 @@ def report(report_queue, input_directory, result_directory,
                         # can be used to look up the SDPX license key, which can then be
                         # inserted, leaving the license_for_rule structure (license order
                         # and operators) intact. The assumption is that AND, OR, WITH are
-                        # always uppercase.
+                        # always uppercase and not license keys.
                         license_keys = re.findall(r'([a-z\d\-\.]+)', license_for_rule)
                         license_expression_spdx = license_for_rule
                         for l in license_keys:
@@ -237,7 +267,8 @@ def report(report_queue, input_directory, result_directory,
                                 license_detected = matched_license['spdx_license_key']
                                 license_expression_spdx = license_expression_spdx.replace(l, license_detected)
 
-                    # store referenced file names, if any, with the license detection.
+                    # Store file names referenced by the license match, if any, with the license
+                    # detection. Referenced file names only exist for rules, not for licenses.
                     # A higher level script should merge these license detections.
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
                 elif 'from_license' in license_match['tags']:
@@ -248,8 +279,7 @@ def report(report_queue, input_directory, result_directory,
                     license_expression_spdx = matched_license['spdx_license_key']
 
                 for detected_range in detected:
-                    # create the license detections for the licenses that
-                    # were found.
+                    # create the license detections for the licenses that were found.
                     license_detection = {}
                     if 'from_rule' in license_match['tags']:
                         license_detection['license_expression'] = license_for_rule
