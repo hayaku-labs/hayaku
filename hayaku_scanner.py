@@ -138,6 +138,12 @@ def report(report_queue, input_directory, result_directory,
                 if not local_byte_range:
                     continue
 
+                # store the licenses that were detected. This is needed
+                # in case there are two copies of a license rule, or when
+                # there are two licenses that significantly overlap, example
+                # the license in the Ofrak Git repository.
+                detected = []
+
                 # Then try to consolidate the byte ranges. This works
                 # well if there are no matches outside of the expected
                 # range. If there are, then some extra juggling needs
@@ -174,18 +180,17 @@ def report(report_queue, input_directory, result_directory,
                         # be multiple instances.
                         if new_byte_range:
                             if (new_byte_range[1] - new_byte_range[0]) == match_length:
+                                detected.append(new_byte_range)
                                 byte_ranges.append(new_byte_range)
                             new_byte_range = lb_value
 
                 if new_byte_range:
                     if (new_byte_range[1] - new_byte_range[0]) == match_length:
                         byte_ranges.append(new_byte_range)
+                        detected.append(new_byte_range)
                     else:
-                        continue
-
-                # create the license detections for the licenses that
-                # were found.
-                license_detection = {}
+                        if not detected:
+                           continue
 
                 # get the name of the rule that matched
                 matched_rule = license_match['meta']['original']
@@ -196,7 +201,9 @@ def report(report_queue, input_directory, result_directory,
                     # Rules need a double lookup: first the key in the rules metadata
                     # and then the corresponding license information in the license metadata.
                     license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
+
                     original_rule = f'{matched_rule}.RULE'
+                    rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
 
                     # Some extra parsing might be needed as in the case of an AND
                     # or OR there are actually multiple licenses that need to be looked
@@ -206,17 +213,15 @@ def report(report_queue, input_directory, result_directory,
                     # These can be quite difficult, example:
                     #
                     # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
-                    license_detection['license_expression'] = license_for_rule
 
                     needs_replacing = False
                     for r in ['AND', 'OR', 'WITH']:
                         if r in license_for_rule:
                             needs_replacing = True
                             break
-
                     if not needs_replacing:
                         matched_license = licenses_meta['licenses'][license_for_rule]
-                        license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
+                        license_expression_spdx = matched_license['spdx_license_key']
                     else:
                         # extract and replace. license_for_rule is a fairly simple key, so
                         # a simple regular expression can be used to extract it. Then it
@@ -231,62 +236,68 @@ def report(report_queue, input_directory, result_directory,
                             if matched_license:
                                 license_detected = matched_license['spdx_license_key']
                                 license_expression_spdx = license_expression_spdx.replace(l, license_detected)
-                        license_detection['license_expression_spdx'] = license_expression_spdx
 
                     # store referenced file names, if any, with the license detection.
                     # A higher level script should merge these license detections.
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
-                    if referenced_filenames:
-                        license_detection['referenced'] = referenced_filenames
                 elif 'from_license' in license_match['tags']:
-                    matched_license = licenses_meta['licenses'][matched_rule]
-                    license_detection['license_expression'] = matched_license['key']
-                    license_detection['license_expression_spdx'] = matched_license['spdx_license_key']
                     original_rule = f'{matched_rule}.LICENSE'
-
-                # Now try to find the line number for the match. This is a bit
-                # trickier, as the input has been "cleaned" and all newlines
-                # were removed. Although the offset is known (from the new_bytes_range
-                # data structure) it is most likely not correct because of the removed
-                # characters. The offset from the match will never be more than the
-                # actual offset in the file.
-                #
-                # For this it is necessary to find the first string that will
-                # match. The first string can be grabbed from the rule.
-                for s in license_match['strings']:
-                    if s['identifier'] != '$string1':
-                        continue
-                    for inst in s['instances']:
-                        matched_data = inst['matched_data']
-                        break
-
-                ofs = license_buffer.find(matched_data, new_byte_range[0])
-                if ofs == -1:
-                    # try again, but with a smaller search string
-                    while True:
-                        matched_data = matched_data[:len(matched_data)//2]
-                        ofs = license_buffer.find(matched_data, new_byte_range[0])
-                        if ofs != -1:
-                            break
-                        if len(matched_data) == 1:
-                            break
-                if ofs != -1:
-                    num_lines = len(license_buffer[:ofs].splitlines())
-                    license_detection['start_line'] = num_lines
-
-                # store the matched_length in words
-                license_detection['matched_length'] = license_match['meta']['words']
-
-                # rule identifier and rule URL
-                license_detection['rule_identifier'] = original_rule
-                if 'from_rule' in license_match['tags']:
-                    rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/rules/{original_rule}"
-                elif 'from_license' in license_match['tags']:
                     rule_url = f"https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/{original_rule}"
-                license_detection['rule_url'] = rule_url
 
-                # finally add the license detection to the list of license detections
-                license_detections.append(license_detection)
+                    matched_license = licenses_meta['licenses'][matched_rule]
+                    license_expression_spdx = matched_license['spdx_license_key']
+
+                for detected_range in detected:
+                    # create the license detections for the licenses that
+                    # were found.
+                    license_detection = {}
+                    if 'from_rule' in license_match['tags']:
+                        license_detection['license_expression'] = license_for_rule
+                        if referenced_filenames:
+                            license_detection['referenced'] = referenced_filenames
+                    elif 'from_license' in license_match['tags']:
+                        license_detection['license_expression'] = matched_license['key']
+                    license_detection['license_expression_spdx'] = license_expression_spdx
+
+                    # Now try to find the line number for the match. This is a bit
+                    # trickier, as the input has been "cleaned" and all newlines
+                    # were removed. Although the offset is known (from the detected_range
+                    # data structure) it is most likely not correct because of the removed
+                    # characters. The offset from the match will never be more than the
+                    # actual offset in the file.
+                    #
+                    # For this it is necessary to find the first string that will
+                    # match. The first string can be grabbed from the rule.
+                    for s in license_match['strings']:
+                        if s['identifier'] != '$string1':
+                            continue
+                        for inst in s['instances']:
+                            matched_data = inst['matched_data']
+                            break
+
+                    ofs = license_buffer.find(matched_data, detected_range[0])
+                    if ofs == -1:
+                        # try again, but with a smaller search string
+                        while True:
+                            matched_data = matched_data[:len(matched_data)//2]
+                            ofs = license_buffer.find(matched_data, detected_range[0])
+                            if ofs != -1:
+                                break
+                            if len(matched_data) == 1:
+                                break
+                    if ofs != -1:
+                        num_lines = len(license_buffer[:ofs].splitlines())
+                        license_detection['start_line'] = num_lines
+
+                    # store the matched_length in words
+                    license_detection['matched_length'] = license_match['meta']['words']
+
+                    # rule identifier and rule URL
+                    license_detection['rule_identifier'] = original_rule
+                    license_detection['rule_url'] = rule_url
+
+                    # finally add the license detection to the list of license detections
+                    license_detections.append(license_detection)
 
             try:
                 license_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
