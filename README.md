@@ -308,8 +308,10 @@ performance hit.
 
 ## Caching data
 
-Reusing previous data is something that Scancode Toolkit currently does not
-do. This should be an easy win.
+By default cached data is reused. The current approach is to simply look at the
+presence of files, without looking at the contents of the file, such as the
+token sequence length, to see if it is the same as the current rule set. At the
+moment the best way to remedy this is by deleting the old result files.
 
 # Reporting
 
