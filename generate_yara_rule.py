@@ -22,7 +22,6 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\n': '\\n'})
 
 # A list of content types, needs to be kept in sync with the code
-#CONTENT_TYPES = ['cleaned', 'normal']
 CONTENT_TYPES = ['cleaned']
 
 STRIP_CHARS = string.punctuation.replace('+', '')
@@ -179,12 +178,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
             rules_meta['rules'][pathlib.Path(f).stem] = rule.metadata
 
-            # first clean up the rule name: no strange characters
+            # First clean up the rule name: no strange characters
             # and don't start the rule name with an integer, so always
             # start it with the word 'rule_' to avoid potential clashes
             # with license texts.
-            # Rule names are the same for every token sequence length
-            # and normal and cleaned instances.
             rule_name = pathlib.Path(f).stem.replace('-', '__')
             rule_name = rule_name.replace('+', '_plus_')
             rule_name = rule_name.replace('.', '__')
@@ -199,7 +196,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             if len(rule_name) > 128:
                 rule_name = rule_name[:128]
 
-            # store normal content and cleaned up content
+            # store cleaned up content
             contents = {}
 
             # check if there are "required phrases" in the content
@@ -216,8 +213,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             else:
                 rule_content = rule.content
 
-            contents['normal'] = rule_content
-
             # ScanCode Toolkit removes punctuation (except + at the end of
             # a token) and superfluous whitespace.
             #
@@ -231,15 +226,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                     continue
                 rule_content = contents[content_type]
                 required_phrases = set()
-                if content_type == 'normal':
-                    for c in required_phrases_not_cleaned:
-                        content_tokens = c.split()
-                        required_phrases.add(" ".join(filter(lambda x: len(x) >= 1, content_tokens)))
-                elif content_type == 'cleaned':
-                    for c in required_phrases_not_cleaned:
-                        content_tokens = c.lower().split()
-                        required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
-                        required_phrases.add(required_content)
+                for c in required_phrases_not_cleaned:
+                    content_tokens = c.lower().split()
+                    required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
+                    required_phrases.add(required_content)
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = []
@@ -329,8 +319,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             # and don't start the rule name with an integer, so always
             # start it with the word 'rule_' to avoid potential clashes
             # with license texts.
-            # Rule names are the same for every token sequence length
-            # and normal and cleaned instances.
             rule_name = pathlib.Path(f).stem.replace('-', '__')
             rule_name = rule_name.replace('+', '_plus_')
             rule_name = rule_name.replace('.', '__')
@@ -345,7 +333,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             if len(rule_name) > 128:
                 rule_name = rule_name[:128]
 
-            # store normal content and cleaned up content
+            # store cleaned up content
             contents = {}
 
             # also store various hashes for licenses:
@@ -367,7 +355,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             else:
                 rule_content = rule.content
 
-            contents['normal'] = rule_content
             license_hashes['sha256'] = hashlib.sha256(rule_content.strip().encode()).hexdigest()
 
             # ScanCode Toolkit removes punctuation (except + at the end of
@@ -384,14 +371,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                     continue
                 rule_content = contents[content_type]
                 required_phrases = set()
-                if content_type == 'normal':
-                    for c in required_phrases_not_cleaned:
-                        content_tokens = c.split()
-                        required_phrases.add(" ".join(content_tokens))
-                elif content_type == 'cleaned':
-                    for c in required_phrases_not_cleaned:
-                        content_tokens = c.lower().split()
-                        required_phrases.add(" ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens)))
+                for c in required_phrases_not_cleaned:
+                    content_tokens = c.lower().split()
+                    required_phrases.add(" ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens)))
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = []

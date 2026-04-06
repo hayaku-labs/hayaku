@@ -490,14 +490,9 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, result_directory
             encoding_successful = False
             for encoding in ENCODINGS:
                 try:
-                    if rule_type == 'normal':
-                        tokens = file_content.decode(encoding).split()
-                        encoding_successful = True
-                        content = " ".join(tokens)
-                    elif rule_type == 'cleaned':
-                        tokens = file_content.lower().decode(encoding).split()
-                        encoding_successful = True
-                        content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+                    tokens = file_content.lower().decode(encoding).split()
+                    encoding_successful = True
+                    content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
                 except UnicodeDecodeError:
                     continue
                 if encoding_successful:

@@ -167,14 +167,11 @@ $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ 
 ```
 
 would generate sets of rules for token sequence lengths 7, 9 and 14. The
-program creates two sets of YARA files for every token sequence length:
+program creates a set of YARA files for every token sequence length.
 
-1. cleaned - this is a fully cleaned up version where excessive whitespace
-   and almost all punctuation has been removed, plus everything has been
-   converted to lower case characters. This is similar to what ScanCode
-   Toolkit does
-1. normal - this is a slightly cleaned up version where only excessive
-   whitespace has been removed (only if explicitly enabled in the code)
+The input is first cleaned up, meaning excessive whitespace and almost all
+punctuation has been removed, plus everything has been converted to lower case
+characters. This is similar to what ScanCode Toolkit does.
 
 After generating the rules the program compiles the YARA rule files into a
 binary YARA object, making scanning more efficient. Manually compiling rules
