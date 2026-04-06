@@ -255,6 +255,22 @@ the license have been changed that make the meaning of the license very
 different (as an example, instead of "you are allowed" writing "you are not
 allowed").
 
+## Fuzzy/partial matching
+
+ScanCode Toolkit allows for fuzzy or partial matches. Some of the rules in
+ScanCode Toolkit are therefore a bit sloppy, leaving out things that are deemed
+optional or not relevant. Since Hayaku only uses strict matches it means that
+these rules cannot be used.
+
+There are a few possible remedies:
+
+1. add all the relevant variants of rules back to ScanCode Toolkit
+1. add all the relevant variants of rules to Hayaku
+1. fix ScanCode Toolkit to add support for 'optional data', rewrite the rule
+   generation scripts (which will require some juggling)
+1. update the results in a Hayaku cache with results from a ScanCode Toolkit
+   scan. This would require significantly more resources.
+
 ## Ignoring the order of tokens
 
 YARA ignores the order in which tokens appear. Currently the rule text is split
@@ -277,7 +293,8 @@ Another step would be to pre-process the input:
   of the YARA rules does as well
 * extracting comments from source code files (might require some light parsing
   for different programming languages) and only matching on the extracted
-  comments
+  comments. This might not always be useful and would for example miss
+  `MODULE_LICENSE()` statements in the Linux kernel.
 
 or a combination of these things.
 
