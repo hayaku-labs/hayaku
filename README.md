@@ -292,7 +292,31 @@ has a performance impact).
 
 Because currently all matches are exact matches the bigger the sequence length,
 the faster the program is: the difference between sequence length 9 and 20 can
-be a factor 3. The recommendation is to use a token sequence of at least 20.
+be a factor 3. The recommendation is to use a token sequence of at least 20,
+possibly higher. A not so scientific experiment with a token sequence length of
+25 and 40 (and no overlap between the tokens) shows a big performance
+difference for a fairly big source code archive:
+
+```
+$ find ~/git/glibc/ -type f | grep -v '\.git' | wc -l
+20826
+
+$ time python hayaku_scanner.py -i ~/git/glibc/ -o /tmp/out/ -r /tmp/rules/license_rules_25.yarac -j 8 --purl=pkg:sid/glibc
+
+real	3m15.941s
+user	23m9.804s
+sys	0m27.169s
+
+$ time python hayaku_scanner.py -i ~/git/glibc/ -o /tmp/out/ -r /tmp/rules/license_rules_40.yarac -j 8 --purl=pkg:sid/glibc
+
+real	1m53.004s
+user	13m17.827s
+sys	0m21.314s
+```
+
+In this case bigger actually is better. The maximum token sequence length is
+40 tokens. This is because for very large token sequences YARA can start to
+complain.
 
 By default there is a 1 token overlap between the different strings in the
 token sequences. This can be changed when generating the rules. Because
