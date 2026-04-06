@@ -290,15 +290,15 @@ setting because it will take a lot of time for scanning: the more strings
 YARA has to match, the slower it gets, and the bigger the rules get (which
 has a performance impact).
 
-Because currently all matches are exact matches the bigger the sequence
-length, the faster the program is: the difference between sequence length
-9 and 20 can be a factor 3.
+Because currently all matches are exact matches the bigger the sequence length,
+the faster the program is: the difference between sequence length 9 and 20 can
+be a factor 3. The recommendation is to use a token sequence of at least 20.
 
 By default there is a 1 token overlap between the different strings in the
 token sequences. This can be changed when generating the rules. Because
-currently all matches are actually exact matches (there is no mechanism to
-do partial matches or fuzzy matches) it probably doesn't hurt to have no
-overlap at all.
+currently all matches are actually exact matches (there is no mechanism to do
+partial matches or fuzzy matches) it probably doesn't hurt to have no overlap
+at all.
 
 There is one exception where the token sequence might be one word more than the
 given token sequence, namely when the token sequence is 0 and the very last
