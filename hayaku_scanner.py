@@ -573,13 +573,15 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, result_directory
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
+@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
+              help='Number of reporting jobs running simultaneously (see README)')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--verbose', '-v', is_flag=True)
 def main(input_directory, out_directory, rules_file, jobs,
-         ignore_list, purl, cache, verbose):
+         reporting_jobs, ignore_list, purl, cache, verbose):
     '''Scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -629,11 +631,14 @@ def main(input_directory, out_directory, rules_file, jobs,
     report_queue = scan_manager.Queue(maxsize=0)
     process_pool = []
 
-    # add the process for the reporting queue
-    p = multiprocessing.Process(target=report, args=(report_queue, input_directory,
-                                                     out_directory, licenses_meta, rules_meta,
-                                                     purl, cache, verbose))
-    process_pool.append(p)
+    # Add the processes for the reporting queue.
+    # For scans with many cached results run time is significantly
+    # reduced when there are more reporting queues.
+    for i in range(0, reporting_jobs):
+        p = multiprocessing.Process(target=report, args=(report_queue, input_directory,
+                                                         out_directory, licenses_meta, rules_meta,
+                                                         purl, cache, verbose))
+        process_pool.append(p)
 
     comments_only = False
 
