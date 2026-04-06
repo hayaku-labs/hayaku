@@ -285,10 +285,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     # walk the licenses directory to look for LICENSE files and do the following:
     #
     # 1. cleanup
-    # 2. compute SHA256 of the license texts for both the original (after removing
-    #    markup for the "required phrases") and cleaned up versions
-    # 3. split the content according to the token sequence(s)
-    # 4. generate rules
+    # 2. split the content according to the token sequence(s)
+    # 3. generate rules
     for directory, _, files in license_directory.walk():
         for f in sorted(files):
             if (directory / f).suffix != '.LICENSE':
