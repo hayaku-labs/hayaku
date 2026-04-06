@@ -22,6 +22,7 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\n': '\\n'})
 
 STRIP_CHARS = string.punctuation.replace('+', '')
+CONTENT_TYPE = 'cleaned'
 
 
 def write_file(out_name, required_phrases, content, meta,
@@ -138,10 +139,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     # cleanup to avoid possible errors, as later these files are
     # opened as "append", so it is easy to get duplicates when doing
     # multiple runs in sequence.
-    content_type = 'cleaned'
     for sequence_length in sequence_lengths:
         # remove the top top level file
-        top_level_file = output_directory / f'{content_type}_{sequence_length}.yara'
+        top_level_file = output_directory / f'{CONTENT_TYPE}_{sequence_length}.yara'
         top_level_file.unlink(missing_ok=True)
 
         # remove the top level files
@@ -193,9 +193,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             if len(rule_name) > 128:
                 rule_name = rule_name[:128]
 
-            # store cleaned up content
-            contents = {}
-
             # check if there are "required phrases" in the content
             required_phrases_not_cleaned = set()
             if '{{' in rule.content and '}}' in rule.content:
@@ -219,7 +216,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
             if not rule_content.strip():
                 continue
-            content_type = 'cleaned'
             required_phrases = set()
             for c in required_phrases_not_cleaned:
                 content_tokens = c.lower().split()
@@ -327,9 +323,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             if len(rule_name) > 128:
                 rule_name = rule_name[:128]
 
-            # store cleaned up content
-            contents = {}
-
             # also store various hashes for licenses:
             # * regular (after cleanup of just the "required phrases")
             # * after full cleanup
@@ -362,7 +355,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             if not rule_content.strip():
                 continue
 
-            content_type = 'cleaned'
             required_phrases = set()
             for c in required_phrases_not_cleaned:
                 content_tokens = c.lower().split()
@@ -430,9 +422,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                     with open(top_level_file, 'a') as top_level:
                         top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
-    content_type = 'cleaned'
     for sequence_length in sequence_lengths:
-        top_level_file = (output_directory / f'{content_type}_{sequence_length}.yara').resolve()
+        top_level_file = (output_directory / f'{CONTENT_TYPE}_{sequence_length}.yara').resolve()
         with open(top_level_file, 'w') as top_level:
             if rules_meta['rules']:
                 top_level.write(f'include "./rules/rules_{sequence_length}.yara"\n')
@@ -448,7 +439,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         os.chdir(cwd)
 
         # save the compiled rules
-        out_file = output_directory / f'{content_type}_{sequence_length}.yarac'
+        out_file = output_directory / f'{CONTENT_TYPE}_{sequence_length}.yarac'
         rules.save(str(out_file))
 
     # now write the metadata from the rules and licenses to JSON files
