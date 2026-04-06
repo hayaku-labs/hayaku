@@ -50,10 +50,6 @@ Now the rules have been generated for use with YARA and are available in
 $ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
-The "cleaned" version of the rule sets should always be used. Currently the
-only rule set that is generated is the "cleaned" version, so this should not
-be an issue.
-
 Results will be in the output directory (`/tmp/output`). There are two views of
 the data:
 
@@ -127,13 +123,14 @@ rule rule_gpl_226: from_rule
 {
     meta:
         original = "gpl_226"
-        type = "cleaned"
         overlap = 1
         sequence = 7
         size = 107
+        words = 20
 
     strings:
 
+        $required1 = "gnu general public license" fullword
         $string1 = "is free software you can redistribute it" fullword
         $string2 = "it and or modify it under the" fullword
         $string3 = "the terms of the gnu general public" fullword
@@ -141,7 +138,7 @@ rule rule_gpl_226: from_rule
 
     condition:
         filesize >= 107 and
-        all of ($string*)
+        all of ($required*) and all of ($string*)
 }
 ```
 
@@ -176,10 +173,6 @@ characters. This is similar to what ScanCode Toolkit does.
 After generating the rules the program compiles the YARA rule files into a
 binary YARA object, making scanning more efficient. Manually compiling rules
 is not necessary and entirely optional (but possible).
-
-Important: when scanning files the input files should be processed in identical
-fashion. It is recommended to use the "cleaned" version using the wrapper
-script.
 
 ## YARA result files locations
 
@@ -280,7 +273,7 @@ performance and results.
 Another step would be to pre-process the input:
 
 * removing punctuation and squashing extra whitespace before matching.
-  ScanCode Toolkit [does this][scancode_issue_4843] and the "cleaned" version
+  ScanCode Toolkit [does this][scancode_issue_4843] and the generated version
   of the YARA rules does as well
 * extracting comments from source code files (might require some light parsing
   for different programming languages) and only matching on the extracted

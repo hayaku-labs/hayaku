@@ -21,9 +21,6 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\t': '\\t',
                         '\n': '\\n'})
 
-# A list of content types, needs to be kept in sync with the code
-CONTENT_TYPES = ['cleaned']
-
 STRIP_CHARS = string.punctuation.replace('+', '')
 
 
@@ -232,7 +229,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 # store the token sequences
                 content = []
 
-                rules_output_directory = rules_output_base_directory / content_type / str(sequence_length)
+                rules_output_directory = rules_output_base_directory / str(sequence_length)
                 rules_output_directory.mkdir(parents=True, exist_ok=True)
                 out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
                 top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
@@ -288,7 +285,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                     # add an include statement to the top level file
                     with open(top_level_file, 'a') as top_level:
-                        top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+                        top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     # walk the licenses directory to look for LICENSE files and do the following:
     #
@@ -374,7 +371,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 # store the token sequences
                 content = []
 
-                rules_output_directory = licenses_output_base_directory / content_type / str(sequence_length)
+                rules_output_directory = licenses_output_base_directory / str(sequence_length)
                 rules_output_directory.mkdir(parents=True, exist_ok=True)
                 out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
                 top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
@@ -431,7 +428,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
 
                     # add an include statement to the top level file
                     with open(top_level_file, 'a') as top_level:
-                        top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+                        top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     content_type = 'cleaned'
     for sequence_length in sequence_lengths:
