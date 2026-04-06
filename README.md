@@ -181,17 +181,17 @@ include all the other files for each set of YARA files generated. For the above
 invocation of the command these files would be:
 
 ```
-licenses/licenses_cleaned_14.yara
-licenses/licenses_cleaned_7.yara
-licenses/licenses_cleaned_9.yara
+licenses/licenses_14.yara
+licenses/licenses_7.yara
+licenses/licenses_9.yara
 ```
 
 and
 
 ```
-rules/rules_cleaned_14.yara
-rules/rules_cleaned_7.yara
-rules/rules_cleaned_9.yara
+rules/rules_14.yara
+rules/rules_7.yara
+rules/rules_9.yara
 ```
 
 When using with YARA or compiling into a binary object the matching rules and

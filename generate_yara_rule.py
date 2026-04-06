@@ -145,9 +145,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         top_level_file.unlink(missing_ok=True)
 
         # remove the top level files
-        top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
+        top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
         top_level_file.unlink(missing_ok=True)
-        top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
+        top_level_file = licenses_output_base_directory / f'licenses_{sequence_length}.yara'
         top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
@@ -232,7 +232,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 rules_output_directory = rules_output_base_directory / str(sequence_length)
                 rules_output_directory.mkdir(parents=True, exist_ok=True)
                 out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
-                top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
+                top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
 
                 if sequence_length == 1:
                     # split the content, add to a set, ignore small (== slow) tokens
@@ -374,7 +374,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                 rules_output_directory = licenses_output_base_directory / str(sequence_length)
                 rules_output_directory.mkdir(parents=True, exist_ok=True)
                 out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
-                top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
+                top_level_file = licenses_output_base_directory / f'licenses_{sequence_length}.yara'
 
                 if sequence_length == 1:
                     # split the content, add to a set, ignore small (== slow) tokens
@@ -435,9 +435,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         top_level_file = (output_directory / f'{content_type}_{sequence_length}.yara').resolve()
         with open(top_level_file, 'w') as top_level:
             if rules_meta['rules']:
-                top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
+                top_level.write(f'include "./rules/rules_{sequence_length}.yara"\n')
             if licenses_meta['licenses']:
-                top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
+                top_level.write(f'include "./licenses/licenses_{sequence_length}.yara"')
 
         # compile each rule set after changing to the rules
         # directory to make sure that the include statements work
