@@ -169,6 +169,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             tag = 'from_rule'
         elif extension == '.LICENSE':
             tag = 'from_license'
+
+        # create the directories for each extension/sequence length combination
         for sequence_length in sequence_lengths:
             if extension == '.RULE':
                 rules_output_directory = rules_output_base_directory / str(sequence_length)
