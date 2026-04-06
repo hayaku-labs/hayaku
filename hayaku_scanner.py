@@ -373,7 +373,7 @@ def report(report_queue, input_directory, result_directory,
         report_queue.task_done()
 
 
-def match_yara(scan_queue, report_queue, rules_file, rule_type, result_directory,
+def match_yara(scan_queue, report_queue, rules_file, result_directory,
                comments_only, cache, verbose):
     '''Match a single file with YARA rules, after optional filtering'''
     # supported hash algorithms from hashlib
@@ -597,10 +597,6 @@ def main(input_directory, out_directory, rules_file, jobs,
         print(e, file=sys.stderr)
         sys.exit(1)
 
-    for r in rules:
-        rule_type = r.meta['type']
-        break
-
     # create a tree structure for the output results
     (out_directory / 'sha256').mkdir(exist_ok=True)
 
@@ -661,7 +657,7 @@ def main(input_directory, out_directory, rules_file, jobs,
 
     for i in range(0, min(jobs, num_files)):
         p = multiprocessing.Process(target=match_yara,
-                args=(scan_queue, report_queue, str(rules_file), rule_type,
+                args=(scan_queue, report_queue, str(rules_file),
                       out_directory, comments_only, cache, verbose))
         process_pool.append(p)
 

@@ -141,17 +141,17 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     # cleanup to avoid possible errors, as later these files are
     # opened as "append", so it is easy to get duplicates when doing
     # multiple runs in sequence.
-    for content_type in CONTENT_TYPES:
-        for sequence_length in sequence_lengths:
-            # remove the top top level file
-            top_level_file = output_directory / f'{content_type}_{sequence_length}.yara'
-            top_level_file.unlink(missing_ok=True)
+    content_type = 'cleaned'
+    for sequence_length in sequence_lengths:
+        # remove the top top level file
+        top_level_file = output_directory / f'{content_type}_{sequence_length}.yara'
+        top_level_file.unlink(missing_ok=True)
 
-            # remove the top level files
-            top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
-            top_level_file.unlink(missing_ok=True)
-            top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
-            top_level_file.unlink(missing_ok=True)
+        # remove the top level files
+        top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
+        top_level_file.unlink(missing_ok=True)
+        top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
+        top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
     licenses_meta = {'git': git_revision, 'licenses': {}}
@@ -219,79 +219,76 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             # This should also be done when scanning files.
             tokens = rule_content.lower().split()
             rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens))).strip()
-            contents['cleaned'] = rule_content
 
-            for content_type in CONTENT_TYPES:
-                if not rule_content.strip():
-                    continue
-                rule_content = contents[content_type]
-                required_phrases = set()
-                for c in required_phrases_not_cleaned:
-                    content_tokens = c.lower().split()
-                    required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
-                    required_phrases.add(required_content)
-                for sequence_length in sequence_lengths:
-                    # store the token sequences
-                    content = []
+            if not rule_content.strip():
+                continue
+            content_type = 'cleaned'
+            required_phrases = set()
+            for c in required_phrases_not_cleaned:
+                content_tokens = c.lower().split()
+                required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
+                required_phrases.add(required_content)
+            for sequence_length in sequence_lengths:
+                # store the token sequences
+                content = []
 
-                    rules_output_directory = rules_output_base_directory / content_type / str(sequence_length)
-                    rules_output_directory.mkdir(parents=True, exist_ok=True)
-                    out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
-                    top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
+                rules_output_directory = rules_output_base_directory / content_type / str(sequence_length)
+                rules_output_directory.mkdir(parents=True, exist_ok=True)
+                out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
+                top_level_file = rules_output_base_directory / f'rules_{content_type}_{sequence_length}.yara'
 
-                    if sequence_length == 1:
-                        # split the content, add to a set, ignore small (== slow) tokens
-                        content_split = list(filter(lambda x: len(x) > 1, rule_content.split()))
-                        content = list(set(content_split))
-                    else:
-                        # split the content and use a sliding window so there is always
-                        # some overlap between the strings being added.
-                        content_split = list(filter(lambda x: len(x) >= 1, rule_content.split()))
-                        window = 0
-                        content_tokens_seen = set()
-                        while True:
-                            content_token = " ".join(content_split[window:window+sequence_length]).strip()
-                            if content_token not in content_tokens_seen:
-                                if len(content_token) == 1:
-                                    # if the last taken happens to be a single character
-                                    # then add it to the previous token sequence, if that
-                                    # one exists. If it doesn't, then this is a very bad
-                                    # rule that should not exist.
-                                    if content:
-                                        content[len(content) - 1] += f" {content_token}"
-                                else:
-                                    content.append(content_token)
-                                content_tokens_seen.add(content_token)
-                            window += sequence_length
-                            if window >= len(content_split):
-                                break
-                            window -= token_overlap
+                if sequence_length == 1:
+                    # split the content, add to a set, ignore small (== slow) tokens
+                    content_split = list(filter(lambda x: len(x) > 1, rule_content.split()))
+                    content = list(set(content_split))
+                else:
+                    # split the content and use a sliding window so there is always
+                    # some overlap between the strings being added.
+                    content_split = list(filter(lambda x: len(x) >= 1, rule_content.split()))
+                    window = 0
+                    content_tokens_seen = set()
+                    while True:
+                        content_token = " ".join(content_split[window:window+sequence_length]).strip()
+                        if content_token not in content_tokens_seen:
+                            if len(content_token) == 1:
+                                # if the last taken happens to be a single character
+                                # then add it to the previous token sequence, if that
+                                # one exists. If it doesn't, then this is a very bad
+                                # rule that should not exist.
+                                if content:
+                                    content[len(content) - 1] += f" {content_token}"
+                            else:
+                                content.append(content_token)
+                            content_tokens_seen.add(content_token)
+                        window += sequence_length
+                        if window >= len(content_split):
+                            break
+                        window -= token_overlap
 
-                    if content:
-                        # The number of words, which is used to record the
-                        # number of words that were matched
-                        words = len(content_split)
+                if content:
+                    # The number of words, which is used to record the
+                    # number of words that were matched
+                    words = len(content_split)
 
-                        # Placeholder for a possible future feature to do partial matches
-                        no_partial_matches = True
+                    # Placeholder for a possible future feature to do partial matches
+                    no_partial_matches = True
 
-                        # write the YARA rule file
-                        meta = {
-                                'original': pathlib.Path(f).stem,
-                                'type': content_type
-                               }
+                    # write the YARA rule file
+                    meta = {
+                            'original': pathlib.Path(f).stem,
+                           }
 
-                        # write the YARA file. A few values in the "meta" section
-                        # need to be written as integers, so they are passed as separate
-                        # parameters. This is quite ugly and should be refactored TODO
-                        write_file(out_name, required_phrases, content,
-                                   meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_rule', len(rule_content.encode()), token_overlap,
-                                   words)
+                    # write the YARA file. A few values in the "meta" section
+                    # need to be written as integers, so they are passed as separate
+                    # parameters. This is quite ugly and should be refactored TODO
+                    write_file(out_name, required_phrases, content,
+                               meta, rule_name, sequence_length, no_partial_matches,
+                               'from_rule', len(rule_content.encode()), token_overlap,
+                               words)
 
-                        # add an include statement to the top level file
-                        with open(top_level_file, 'a') as top_level:
-                            top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+                    # add an include statement to the top level file
+                    with open(top_level_file, 'a') as top_level:
+                        top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     # walk the licenses directory to look for LICENSE files and do the following:
     #
@@ -364,100 +361,98 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             content_tokens = rule_content.lower().split()
             rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
             license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
-            contents['cleaned'] = rule_content
 
-            for content_type in CONTENT_TYPES:
-                if not rule_content.strip():
-                    continue
-                rule_content = contents[content_type]
-                required_phrases = set()
-                for c in required_phrases_not_cleaned:
-                    content_tokens = c.lower().split()
-                    required_phrases.add(" ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens)))
-                for sequence_length in sequence_lengths:
-                    # store the token sequences
-                    content = []
+            if not rule_content.strip():
+                continue
 
-                    rules_output_directory = licenses_output_base_directory / content_type / str(sequence_length)
-                    rules_output_directory.mkdir(parents=True, exist_ok=True)
-                    out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
-                    top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
+            content_type = 'cleaned'
+            required_phrases = set()
+            for c in required_phrases_not_cleaned:
+                content_tokens = c.lower().split()
+                required_phrases.add(" ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens)))
+            for sequence_length in sequence_lengths:
+                # store the token sequences
+                content = []
 
-                    if sequence_length == 1:
-                        # split the content, add to a set, ignore small (== slow) tokens
-                        content_split = filter(lambda x: len(x) > 1, rule_content.split())
-                        content = list(set(content_split))
-                    else:
-                        # split the content and use a sliding window so there is always
-                        # some overlap between the strings being added.
-                        content_split = rule_content.split()
-                        window = 0
-                        content_tokens_seen = set()
-                        while True:
-                            content_token = " ".join(content_split[window:window+sequence_length])
-                            if content_token not in content_tokens_seen:
-                                if len(content_token) == 1:
-                                    # if the last taken happens to be a single character
-                                    # then add it to the previous token sequence, if that
-                                    # one exists. If it doesn't, then this is a very bad
-                                    # rule that should not exist.
-                                    if content:
-                                        content[len(content) - 1] += f" {content_token}"
-                                else:
-                                    content.append(content_token)
-                                content_tokens_seen.add(content_token)
-                            window += sequence_length
-                            if window >= len(content_split):
-                                break
-                            window -= token_overlap
+                rules_output_directory = licenses_output_base_directory / content_type / str(sequence_length)
+                rules_output_directory.mkdir(parents=True, exist_ok=True)
+                out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
+                top_level_file = licenses_output_base_directory / f'licenses_{content_type}_{sequence_length}.yara'
 
-                    if content:
-                        # The number of words, which is used to record the
-                        # number of words that were matched
-                        words = len(content_split)
+                if sequence_length == 1:
+                    # split the content, add to a set, ignore small (== slow) tokens
+                    content_split = filter(lambda x: len(x) > 1, rule_content.split())
+                    content = list(set(content_split))
+                else:
+                    # split the content and use a sliding window so there is always
+                    # some overlap between the strings being added.
+                    content_split = rule_content.split()
+                    window = 0
+                    content_tokens_seen = set()
+                    while True:
+                        content_token = " ".join(content_split[window:window+sequence_length])
+                        if content_token not in content_tokens_seen:
+                            if len(content_token) == 1:
+                                # if the last taken happens to be a single character
+                                # then add it to the previous token sequence, if that
+                                # one exists. If it doesn't, then this is a very bad
+                                # rule that should not exist.
+                                if content:
+                                    content[len(content) - 1] += f" {content_token}"
+                            else:
+                                content.append(content_token)
+                            content_tokens_seen.add(content_token)
+                        window += sequence_length
+                        if window >= len(content_split):
+                            break
+                        window -= token_overlap
 
-                        # Placeholder for a possible future feature to do partial matches
-                        no_partial_matches = True
+                if content:
+                    # The number of words, which is used to record the
+                    # number of words that were matched
+                    words = len(content_split)
 
-                        # write the YARA rule file
-                        meta = {
-                                'key': rule.metadata['key'],
-                                'original': pathlib.Path(f).stem,
-                                'type': content_type,
-                               }
+                    # Placeholder for a possible future feature to do partial matches
+                    no_partial_matches = True
 
-                        # write the YARA file. A few values in the "meta" section
-                        # need to be written as integers, so they are passed as separate
-                        # parameters. This is quite ugly and should be refactored TODO
-                        write_file(out_name, required_phrases, content,
-                                   meta, rule_name, sequence_length, no_partial_matches,
-                                   'from_license', len(rule_content.encode()), token_overlap,
-                                   words)
+                    # write the YARA rule file
+                    meta = {
+                            'key': rule.metadata['key'],
+                            'original': pathlib.Path(f).stem,
+                           }
 
-                        # add an include statement to the top level file
-                        with open(top_level_file, 'a') as top_level:
-                            top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+                    # write the YARA file. A few values in the "meta" section
+                    # need to be written as integers, so they are passed as separate
+                    # parameters. This is quite ugly and should be refactored TODO
+                    write_file(out_name, required_phrases, content,
+                               meta, rule_name, sequence_length, no_partial_matches,
+                               'from_license', len(rule_content.encode()), token_overlap,
+                               words)
 
-    for content_type in CONTENT_TYPES:
-        for sequence_length in sequence_lengths:
-            top_level_file = (output_directory / f'{content_type}_{sequence_length}.yara').resolve()
-            with open(top_level_file, 'w') as top_level:
-                if rules_meta['rules']:
-                    top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
-                if licenses_meta['licenses']:
-                    top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
+                    # add an include statement to the top level file
+                    with open(top_level_file, 'a') as top_level:
+                        top_level.write(f'include "./{content_type}/{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
-            # compile each rule set after changing to the rules
-            # directory to make sure that the include statements work
-            cwd = os.getcwd()
-            os.chdir(output_directory)
-            with open(top_level_file, 'r') as top_level:
-                rules = yara.compile(file=top_level)
-            os.chdir(cwd)
+    content_type = 'cleaned'
+    for sequence_length in sequence_lengths:
+        top_level_file = (output_directory / f'{content_type}_{sequence_length}.yara').resolve()
+        with open(top_level_file, 'w') as top_level:
+            if rules_meta['rules']:
+                top_level.write(f'include "./rules/rules_{content_type}_{sequence_length}.yara"\n')
+            if licenses_meta['licenses']:
+                top_level.write(f'include "./licenses/licenses_{content_type}_{sequence_length}.yara"')
 
-            # save the compiled rules
-            out_file = output_directory / f'{content_type}_{sequence_length}.yarac'
-            rules.save(str(out_file))
+        # compile each rule set after changing to the rules
+        # directory to make sure that the include statements work
+        cwd = os.getcwd()
+        os.chdir(output_directory)
+        with open(top_level_file, 'r') as top_level:
+            rules = yara.compile(file=top_level)
+        os.chdir(cwd)
+
+        # save the compiled rules
+        out_file = output_directory / f'{content_type}_{sequence_length}.yarac'
+        rules.save(str(out_file))
 
     # now write the metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later
