@@ -75,9 +75,11 @@ def report(report_queue, input_directory, result_directory,
             # metadata about the scan environment.
             license_report = {'type': 'file',
                               'hashes': file_hashes,
-                              'scancode': licenses_meta['git'],
+                              'scancode_git': licenses_meta['git'],
                               'size': source_file.stat().st_size,
+                              'tool name': 'hayaku',
                               'tool versions': TOOL_VERSIONS,
+                              'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
                              }
 
             if not scan_meta['success']:
