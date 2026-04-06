@@ -24,9 +24,8 @@ STRIP_CHARS = string.punctuation.replace('+', '')
 CONTENT_TYPE = 'cleaned'
 
 
-def write_file(out_name, required_phrases, content, meta,
-               rule_name, sequence_length, no_partial_matches,
-               tag, file_size, token_overlap, words):
+def write_file(out_name, required_phrases, content, meta, rule_name,
+               sequence_length, tag, file_size, token_overlap, words):
     with open(out_name, 'w') as yara_file:
         # first the rule name, with a tag
         yara_file.write(f'rule {rule_name}: {tag}\n')
@@ -69,10 +68,9 @@ def write_file(out_name, required_phrases, content, meta,
         # finally the conditions
         yara_file.write('\n    condition:\n')
 
-        if no_partial_matches:
-            # Use the length of rule_content to set a minimum file size.
-            # This effectively means that there can be no partial matches.
-            yara_file.write(f"        filesize >= {file_size} and\n")
+        # Use the length of rule_content to set a minimum file size.
+        # This effectively means that there can be no partial matches.
+        yara_file.write(f"        filesize >= {file_size} and\n")
 
         if required_phrases:
             yara_file.write("        all of ($required*) and all of ($string*)\n")
@@ -295,9 +293,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         # number of words that were matched
                         words = len(content_split)
 
-                        # Placeholder for a possible future feature to do partial matches
-                        no_partial_matches = True
-
                         # write the YARA file. A few values in the "meta" section
                         # need to be written as integers, so they are passed as separate
                         # parameters. This is quite ugly and should be refactored TODO
@@ -309,9 +304,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                             meta['key'] = rule.metadata['key']
 
                         write_file(out_name, required_phrases, content,
-                                   meta, rule_name, sequence_length, no_partial_matches,
-                                   tag, len(rule_content.encode()), token_overlap,
-                                   words)
+                                   meta, rule_name, sequence_length, tag,
+                                   len(rule_content.encode()), token_overlap, words)
 
                         # add an include statement to the top level file
                         with open(top_level_file, 'a') as top_level:
