@@ -436,6 +436,11 @@ def match_yara(scan_queue, report_queue, rules_file, rule_type, result_directory
                 if old_result.exists():
                     scan_meta['success'] = True
                     report_queue.put((scan_meta, source_file, meta, []))
+                    if verbose:
+                        scanning_end = datetime.datetime.now(datetime.UTC)
+                        print(f"{scanning_end} Scanning end {source_file}")
+                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                        sys.stdout.flush()
                     scan_queue.task_done()
                     continue
 
