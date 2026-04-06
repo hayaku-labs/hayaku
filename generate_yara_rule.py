@@ -4,7 +4,6 @@
 # Licensed under the terms of the Apache 2.0 license
 # SPDX-License-Identifier: Apache-2.0
 
-import hashlib
 import json
 import os
 import pathlib
@@ -323,11 +322,6 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             if len(rule_name) > 128:
                 rule_name = rule_name[:128]
 
-            # also store various hashes for licenses:
-            # * regular (after cleanup of just the "required phrases")
-            # * after full cleanup
-            license_hashes = {}
-
             # check if there are "required phrases" in the content
             required_phrases_not_cleaned = set()
             if '{{' in rule.content and '}}' in rule.content:
@@ -342,15 +336,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             else:
                 rule_content = rule.content
 
-            license_hashes['sha256'] = hashlib.sha256(rule_content.strip().encode()).hexdigest()
-
             # ScanCode Toolkit removes punctuation (except + at the end of
             # a token) and superfluous whitespace.
             #
             # This should also be done when scanning files.
             content_tokens = rule_content.lower().split()
             rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
-            license_hashes['sha256_cleaned'] = hashlib.sha256(rule_content.encode()).hexdigest()
 
             if not rule_content.strip():
                 continue
