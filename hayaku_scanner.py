@@ -350,12 +350,15 @@ def report(report_queue, input_directory, result_directory,
             with open(report_file, 'w') as outfile:
                 json.dump(license_report, outfile, indent=4)
 
-        # symlink the results
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
         rel_path = source_file.relative_to(input_directory)
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         try:
-            (result_directory / 'purls' / purl / rel_path).symlink_to(report_file)
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
         except FileExistsError:
             pass
         report_queue.task_done()
