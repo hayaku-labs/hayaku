@@ -21,7 +21,6 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\n': '\\n'})
 
 STRIP_CHARS = string.punctuation.replace('+', '')
-CONTENT_TYPE = 'cleaned'
 
 
 def write_file(out_name, required_phrases, content, meta, rule_name,
@@ -133,12 +132,14 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     licenses_output_base_directory = output_directory / 'licenses'
     licenses_output_base_directory.mkdir(exist_ok=True)
 
+    top_level_name = 'license_rules'
+
     # cleanup to avoid possible errors, as later these files are
     # opened as "append", so it is easy to get duplicates when doing
     # multiple runs in sequence.
     for sequence_length in sequence_lengths:
         # remove the top top level file
-        top_level_file = output_directory / f'{CONTENT_TYPE}_{sequence_length}.yara'
+        top_level_file = output_directory / f'{top_level_name}_{sequence_length}.yara'
         top_level_file.unlink(missing_ok=True)
 
         # remove the top level files
@@ -312,7 +313,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                             top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     for sequence_length in sequence_lengths:
-        top_level_file = (output_directory / f'{CONTENT_TYPE}_{sequence_length}.yara').resolve()
+        top_level_file = (output_directory / f'{top_level_name}_{sequence_length}.yara').resolve()
         with open(top_level_file, 'w') as top_level:
             if rules_meta['rules']:
                 top_level.write(f'include "./rules/rules_{sequence_length}.yara"\n')
@@ -328,7 +329,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         os.chdir(cwd)
 
         # save the compiled rules
-        out_file = output_directory / f'{CONTENT_TYPE}_{sequence_length}.yarac'
+        out_file = output_directory / f'{top_level_name}_{sequence_length}.yarac'
         rules.save(str(out_file))
 
     # now write the metadata from the rules and licenses to JSON files

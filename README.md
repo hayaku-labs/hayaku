@@ -47,7 +47,7 @@ Now the rules have been generated for use with YARA and are available in
 1. run:
 
 ```console
-$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 Results will be in the output directory (`/tmp/output`). There are two views of
@@ -199,9 +199,9 @@ licenses files should be used. To make this easier there is also another set
 of files at the top:
 
 ```
-cleaned_14.yara
-cleaned_7.yara
-cleaned_9.yara
+license_rules_14.yara
+license_rules_7.yara
+license_rules_9.yara
 ```
 
 When compiling rules using `yarac` only one of these files should be used. When
@@ -215,14 +215,14 @@ Although the program already saves the compiled rules to an output file they
 can also be compiled manually using the `yarac` command. For example:
 
 ```console
-$ yarac /tmp/rules/cleaned_9.yara /tmp/cleaned_9.yarac
+$ yarac /tmp/rules/license_rules_9.yara /tmp/license_rules_9.yarac
 ```
 
 This will create a binary file that can be used with YARA:
 
 ```console
-$ file /tmp/cleaned_9.yarac
-/tmp/cleaned_9.yarac: YARA 3.x compiled rule set development version 00
+$ file /tmp/license_rules_9.yarac
+/tmp/license_rules_9.yarac: YARA 3.x compiled rule set development version 00
 ```
 
 # Using the YARA rules
@@ -232,7 +232,7 @@ There are several options to use the YARA rules. The first is to use the
 (unpacked in `/tmp`):
 
 ```console
-$ yara -C /tmp/cleaned_9.yarac -r /tmp/busybox-1.37.0/
+$ yara -C /tmp/license_rules_9.yarac -r /tmp/busybox-1.37.0/
 ```
 
 Reporting of `yara` is very terse, even when using several of the commandline
@@ -244,7 +244,7 @@ called `hayaku_scanner.py`.
 For example:
 
 ```console
-$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/cleaned_9.yarac --jobs=8 -o /tmp/out
+$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_9.yarac --jobs=8 -o /tmp/out
 ```
 
 # Shortcomings and remedies
@@ -437,7 +437,7 @@ statistics about which file was scanned, whether or not there was a match and
 how long processing a single file took, for example:
 
 ```
-$ python hayaku_scanner.py -i ~/git/glibc -r /tmp/rules/cleaned_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/glibc --verbose > /tmp/glibc-stats
+$ python hayaku_scanner.py -i ~/git/glibc -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/glibc --verbose > /tmp/glibc-stats
 ```
 
 The file `/tmp/glibc-stats` can then be searched using a few simple shell
