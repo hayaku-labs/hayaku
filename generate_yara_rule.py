@@ -153,263 +153,164 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     licenses_meta = {'git': git_revision, 'licenses': {}}
     rules_meta = {'git': git_revision, 'rules': {}}
 
-    # walk the rules directory to look for RULE files
-    for directory, _, files in rule_directory.walk():
-        for f in sorted(files):
-            if (directory / f).suffix != '.RULE':
-                continue
+    licenses_and_rules = [
+        {'extension': '.RULE', 'directory': rule_directory},
+        {'extension': '.LICENSE', 'directory': license_directory}
+    ]
 
-            # parse the YAML frontmatter and extract the content
-            with open(directory / f, 'r') as rule_file:
-                rule = frontmatter.load(rule_file)
-
-            if 'is_deprecated' in rule:
-                if rule['is_deprecated']:
-                    continue
-
-            # TODO: skip false positives for now, leave these for ScanCode
-            if 'is_false_positive' in rule:
-                if rule['is_false_positive']:
-                    continue
-
-            rules_meta['rules'][pathlib.Path(f).stem] = rule.metadata
-
-            # First clean up the rule name: no strange characters
-            # and don't start the rule name with an integer, so always
-            # start it with the word 'rule_' to avoid potential clashes
-            # with license texts.
-            rule_name = pathlib.Path(f).stem.replace('-', '__')
-            rule_name = rule_name.replace('+', '_plus_')
-            rule_name = rule_name.replace('.', '__')
-            rule_name = "rule_" + rule_name
-
-            # rule names in YARA cannot be longer than 128 characters.
-            # As there currently only seems to be two or three cases where
-            # the name exceeds this length and they are significantly different
-            # in the first 128 characters, so the name can be truncated without
-            # consequences. In case there will be overlaps yara will complain
-            # about it. Until then this is good enough.
-            if len(rule_name) > 128:
-                rule_name = rule_name[:128]
-
-            # check if there are "required phrases" in the content
-            required_phrases_not_cleaned = set()
-            if '{{' in rule.content and '}}' in rule.content:
-                content_split = rule.content.split('{{')
-                for c in content_split:
-                    if '}}' in c:
-                        required_phrases_not_cleaned.add(c.split('}}')[0])
-
-                # remove the "required phrases" indicators from the content
-                rule_content = rule.content.replace('{{', '')
-                rule_content = rule_content.replace('}}', '')
-            else:
-                rule_content = rule.content
-
-            # ScanCode Toolkit removes punctuation (except + at the end of
-            # a token) and superfluous whitespace.
-            #
-            # This should also be done when scanning files.
-            tokens = rule_content.lower().split()
-            rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens))).strip()
-
-            if not rule_content.strip():
-                continue
-            required_phrases = set()
-            for c in required_phrases_not_cleaned:
-                content_tokens = c.lower().split()
-                required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
-                required_phrases.add(required_content)
-            for sequence_length in sequence_lengths:
-                # store the token sequences
-                content = []
-
-                rules_output_directory = rules_output_base_directory / str(sequence_length)
-                rules_output_directory.mkdir(parents=True, exist_ok=True)
-                out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
-                top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
-
-                if sequence_length == 1:
-                    # split the content, add to a set, ignore small (== slow) tokens
-                    content_split = list(filter(lambda x: len(x) > 1, rule_content.split()))
-                    content = list(set(content_split))
-                else:
-                    # split the content and use a sliding window so there is always
-                    # some overlap between the strings being added.
-                    content_split = list(filter(lambda x: len(x) >= 1, rule_content.split()))
-                    window = 0
-                    content_tokens_seen = set()
-                    while True:
-                        content_token = " ".join(content_split[window:window+sequence_length]).strip()
-                        if content_token not in content_tokens_seen:
-                            if len(content_token) == 1:
-                                # if the last taken happens to be a single character
-                                # then add it to the previous token sequence, if that
-                                # one exists. If it doesn't, then this is a very bad
-                                # rule that should not exist.
-                                if content:
-                                    content[len(content) - 1] += f" {content_token}"
-                            else:
-                                content.append(content_token)
-                            content_tokens_seen.add(content_token)
-                        window += sequence_length
-                        if window >= len(content_split):
-                            break
-                        window -= token_overlap
-
-                if content:
-                    # The number of words, which is used to record the
-                    # number of words that were matched
-                    words = len(content_split)
-
-                    # Placeholder for a possible future feature to do partial matches
-                    no_partial_matches = True
-
-                    # write the YARA rule file
-                    meta = {
-                            'original': pathlib.Path(f).stem,
-                           }
-
-                    # write the YARA file. A few values in the "meta" section
-                    # need to be written as integers, so they are passed as separate
-                    # parameters. This is quite ugly and should be refactored TODO
-                    write_file(out_name, required_phrases, content,
-                               meta, rule_name, sequence_length, no_partial_matches,
-                               'from_rule', len(rule_content.encode()), token_overlap,
-                               words)
-
-                    # add an include statement to the top level file
-                    with open(top_level_file, 'a') as top_level:
-                        top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
-
-    # walk the licenses directory to look for LICENSE files and do the following:
+    # walk the rules directory to look for RULE files and the licenses
+    # directory for LICENSE files and do the following:
     #
     # 1. cleanup
     # 2. split the content according to the token sequence(s)
     # 3. generate rules
-    for directory, _, files in license_directory.walk():
-        for f in sorted(files):
-            if (directory / f).suffix != '.LICENSE':
-                continue
-
-            # parse the YAML frontmatter and extract the content
-            with open(directory / f, 'r') as rule_file:
-                rule = frontmatter.load(rule_file)
-
-            if 'is_deprecated' in rule:
-                if rule['is_deprecated']:
+    for license_and_rule in licenses_and_rules:
+        extension = license_and_rule['extension']
+        if extension == '.RULE':
+            tag = 'from_rule'
+        elif extension == '.LICENSE':
+            tag = 'from_license'
+        for directory, _, files in license_and_rule['directory'].walk():
+            for f in sorted(files):
+                if (directory / f).suffix != extension:
                     continue
 
-            licenses_meta['licenses'][pathlib.Path(f).stem] = rule.metadata
+                # parse the YAML frontmatter and extract the content
+                with open(directory / f, 'r') as rule_file:
+                    rule = frontmatter.load(rule_file)
 
-            # first clean up the rule name: no strange characters
-            # and don't start the rule name with an integer, so always
-            # start it with the word 'rule_' to avoid potential clashes
-            # with license texts.
-            rule_name = pathlib.Path(f).stem.replace('-', '__')
-            rule_name = rule_name.replace('+', '_plus_')
-            rule_name = rule_name.replace('.', '__')
-            rule_name = "license_" + rule_name
+                if 'is_deprecated' in rule:
+                    if rule['is_deprecated']:
+                        continue
 
-            # rule names in YARA cannot be longer than 128 characters.
-            # As there currently only seems to be two or three cases where
-            # the name exceeds this length and they are significantly different
-            # in the first 128 characters, so the name can be truncated without
-            # consequences. In case there will be overlaps yara will complain
-            # about it. Until then this is good enough.
-            if len(rule_name) > 128:
-                rule_name = rule_name[:128]
+                # TODO: skip false positives for now, leave these for ScanCode
+                if 'is_false_positive' in rule:
+                    if rule['is_false_positive']:
+                        continue
 
-            # check if there are "required phrases" in the content
-            required_phrases_not_cleaned = set()
-            if '{{' in rule.content and '}}' in rule.content:
-                content_split = rule.content.split('{{')
-                for c in content_split:
-                    if '}}' in c:
-                        required_phrases_not_cleaned.add(c.split('}}')[0])
+                if extension == '.RULE':
+                    rules_meta['rules'][pathlib.Path(f).stem] = rule.metadata
+                elif extension == '.LICENSE':
+                    licenses_meta['licenses'][pathlib.Path(f).stem] = rule.metadata
 
-                # remove the "required phrases" indicators from the content
-                rule_content = rule.content.replace('{{', '')
-                rule_content = rule_content.replace('}}', '')
-            else:
-                rule_content = rule.content
+                # First clean up the rule name: no strange characters
+                # and don't start the rule name with an integer, so always
+                # start it with the word 'rule_' to avoid potential clashes
+                # with license texts.
+                rule_name = pathlib.Path(f).stem.replace('-', '__')
+                rule_name = rule_name.replace('+', '_plus_')
+                rule_name = rule_name.replace('.', '__')
+                if extension == '.RULE':
+                    rule_name = "rule_" + rule_name
+                elif extension == '.LICENSE':
+                    rule_name = "license_" + rule_name
 
-            # ScanCode Toolkit removes punctuation (except + at the end of
-            # a token) and superfluous whitespace.
-            #
-            # This should also be done when scanning files.
-            content_tokens = rule_content.lower().split()
-            rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
+                # rule names in YARA cannot be longer than 128 characters.
+                # As there currently only seems to be two or three cases where
+                # the name exceeds this length and they are significantly different
+                # in the first 128 characters, so the name can be truncated without
+                # consequences. In case there will be overlaps yara will complain
+                # about it. Until then this is good enough.
+                if len(rule_name) > 128:
+                    rule_name = rule_name[:128]
 
-            if not rule_content.strip():
-                continue
+                # check if there are "required phrases" in the content
+                required_phrases_not_cleaned = set()
+                if '{{' in rule.content and '}}' in rule.content:
+                    content_split = rule.content.split('{{')
+                    for c in content_split:
+                        if '}}' in c:
+                            required_phrases_not_cleaned.add(c.split('}}')[0])
 
-            required_phrases = set()
-            for c in required_phrases_not_cleaned:
-                content_tokens = c.lower().split()
-                required_phrases.add(" ".join(map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens)))
-            for sequence_length in sequence_lengths:
-                # store the token sequences
-                content = []
-
-                rules_output_directory = licenses_output_base_directory / str(sequence_length)
-                rules_output_directory.mkdir(parents=True, exist_ok=True)
-                out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
-                top_level_file = licenses_output_base_directory / f'licenses_{sequence_length}.yara'
-
-                if sequence_length == 1:
-                    # split the content, add to a set, ignore small (== slow) tokens
-                    content_split = filter(lambda x: len(x) > 1, rule_content.split())
-                    content = list(set(content_split))
+                    # remove the "required phrases" indicators from the content
+                    rule_content = rule.content.replace('{{', '')
+                    rule_content = rule_content.replace('}}', '')
                 else:
-                    # split the content and use a sliding window so there is always
-                    # some overlap between the strings being added.
-                    content_split = rule_content.split()
-                    window = 0
-                    content_tokens_seen = set()
-                    while True:
-                        content_token = " ".join(content_split[window:window+sequence_length])
-                        if content_token not in content_tokens_seen:
-                            if len(content_token) == 1:
-                                # if the last taken happens to be a single character
-                                # then add it to the previous token sequence, if that
-                                # one exists. If it doesn't, then this is a very bad
-                                # rule that should not exist.
-                                if content:
-                                    content[len(content) - 1] += f" {content_token}"
-                            else:
-                                content.append(content_token)
-                            content_tokens_seen.add(content_token)
-                        window += sequence_length
-                        if window >= len(content_split):
-                            break
-                        window -= token_overlap
+                    rule_content = rule.content
 
-                if content:
-                    # The number of words, which is used to record the
-                    # number of words that were matched
-                    words = len(content_split)
+                # ScanCode Toolkit removes punctuation (except + at the end of
+                # a token) and superfluous whitespace.
+                #
+                # This should also be done when scanning files.
+                tokens = rule_content.lower().split()
+                rule_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens))).strip()
 
-                    # Placeholder for a possible future feature to do partial matches
-                    no_partial_matches = True
+                if not rule_content.strip():
+                    continue
+                required_phrases = set()
+                for c in required_phrases_not_cleaned:
+                    content_tokens = c.lower().split()
+                    required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
+                    required_phrases.add(required_content)
+                for sequence_length in sequence_lengths:
+                    # store the token sequences
+                    content = []
 
-                    # write the YARA rule file
-                    meta = {
-                            'key': rule.metadata['key'],
-                            'original': pathlib.Path(f).stem,
-                           }
+                    if extension == '.RULE':
+                        rules_output_directory = rules_output_base_directory / str(sequence_length)
+                        top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
 
-                    # write the YARA file. A few values in the "meta" section
-                    # need to be written as integers, so they are passed as separate
-                    # parameters. This is quite ugly and should be refactored TODO
-                    write_file(out_name, required_phrases, content,
-                               meta, rule_name, sequence_length, no_partial_matches,
-                               'from_license', len(rule_content.encode()), token_overlap,
-                               words)
+                    elif extension == '.LICENSE':
+                        rules_output_directory = licenses_output_base_directory / str(sequence_length)
+                        top_level_file = licenses_output_base_directory / f'licenses_{sequence_length}.yara'
 
-                    # add an include statement to the top level file
-                    with open(top_level_file, 'a') as top_level:
-                        top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
+                    rules_output_directory.mkdir(parents=True, exist_ok=True)
+                    out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
+
+                    if sequence_length == 1:
+                        # split the content, add to a set, ignore small (== slow) tokens
+                        content_split = list(filter(lambda x: len(x) > 1, rule_content.split()))
+                        content = list(set(content_split))
+                    else:
+                        # split the content and use a sliding window so there is always
+                        # some overlap between the strings being added.
+                        content_split = list(filter(lambda x: len(x) >= 1, rule_content.split()))
+                        window = 0
+                        content_tokens_seen = set()
+                        while True:
+                            content_token = " ".join(content_split[window:window+sequence_length]).strip()
+                            if content_token not in content_tokens_seen:
+                                if len(content_token) == 1:
+                                    # if the last taken happens to be a single character
+                                    # then add it to the previous token sequence, if that
+                                    # one exists. If it doesn't, then this is a very bad
+                                    # rule that should not exist.
+                                    if content:
+                                        content[len(content) - 1] += f" {content_token}"
+                                else:
+                                    content.append(content_token)
+                                content_tokens_seen.add(content_token)
+                            window += sequence_length
+                            if window >= len(content_split):
+                                break
+                            window -= token_overlap
+
+                    if content:
+                        # The number of words, which is used to record the
+                        # number of words that were matched
+                        words = len(content_split)
+
+                        # Placeholder for a possible future feature to do partial matches
+                        no_partial_matches = True
+
+                        # write the YARA file. A few values in the "meta" section
+                        # need to be written as integers, so they are passed as separate
+                        # parameters. This is quite ugly and should be refactored TODO
+                        meta = {
+                                'original': pathlib.Path(f).stem,
+                               }
+
+                        if extension == '.LICENSE':
+                            meta['key'] = rule.metadata['key']
+
+                        write_file(out_name, required_phrases, content,
+                                   meta, rule_name, sequence_length, no_partial_matches,
+                                   tag, len(rule_content.encode()), token_overlap,
+                                   words)
+
+                        # add an include statement to the top level file
+                        with open(top_level_file, 'a') as top_level:
+                            top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     for sequence_length in sequence_lengths:
         top_level_file = (output_directory / f'{CONTENT_TYPE}_{sequence_length}.yara').resolve()
