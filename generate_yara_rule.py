@@ -170,6 +170,14 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
             tag = 'from_rule'
         elif extension == '.LICENSE':
             tag = 'from_license'
+        for sequence_length in sequence_lengths:
+            if extension == '.RULE':
+                rules_output_directory = rules_output_base_directory / str(sequence_length)
+            elif extension == '.LICENSE':
+                rules_output_directory = licenses_output_base_directory / str(sequence_length)
+
+            rules_output_directory.mkdir(parents=True, exist_ok=True)
+
         for directory, _, files in license_and_rule['directory'].walk():
             for f in sorted(files):
                 if (directory / f).suffix != extension:
@@ -247,14 +255,11 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                     content = []
 
                     if extension == '.RULE':
-                        rules_output_directory = rules_output_base_directory / str(sequence_length)
                         top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
 
                     elif extension == '.LICENSE':
-                        rules_output_directory = licenses_output_base_directory / str(sequence_length)
                         top_level_file = licenses_output_base_directory / f'licenses_{sequence_length}.yara'
 
-                    rules_output_directory.mkdir(parents=True, exist_ok=True)
                     out_name = rules_output_directory / pathlib.Path(f).with_suffix('.yara')
 
                     if sequence_length == 1:
