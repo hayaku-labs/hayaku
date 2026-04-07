@@ -43,7 +43,8 @@ ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
 # results, as a low quality environment. This can be used to invalidate
 # results in case there are significant updates to tools (for example
 # that fix errors).
-TOOL_VERSIONS = {'pygments': pygments.__version__,
+TOOL_VERSIONS = {'python': sys.version,
+                 'pygments': pygments.__version__,
                  'tlsh': tlsh.__version__,
                  'yara': yara.__version__,
                 }
