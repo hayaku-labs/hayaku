@@ -89,7 +89,9 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
               multiple=True, help='Token sequence length (default: 1)')
 @click.option('--token-overlap', '-t', type=click.IntRange(min=0),
               default=1, help='Token sequence overlap (default: 1)')
-def main(input_directory, output_directory, git_revision, sequence_lengths, token_overlap):
+@click.option('--origin', default='ScanCode Toolkit', show_default=True, help='rule set origin')
+def main(input_directory, output_directory, git_revision, sequence_lengths,
+         token_overlap, origin):
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -150,8 +152,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
-    licenses_meta = {'origin': 'ScanCode Toolkit', 'git': git_revision, 'licenses': {}}
-    rules_meta = {'origin': 'ScanCode Toolkit', 'git': git_revision, 'rules': {}}
+    licenses_meta = {'origin': origin, 'git': git_revision, 'licenses': {}}
+    rules_meta = {'origin': origin, 'git': git_revision, 'rules': {}}
 
     licenses_and_rules = [
         {'extension': '.RULE', 'directory': rule_directory},
