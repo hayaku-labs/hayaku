@@ -101,6 +101,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
         print(f"{output_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
+    # check the name of the rule set origin for invalid characters
+    invalid = list(set(x for x in origin if not (x in string.ascii_letters or x in string.digits or x in ' -_')))
+    if invalid:
+        print(f"Invalid character(s) {invalid} in {origin}, exiting.", file=sys.stderr)
+        sys.exit(1)
+
     # use abbreviated Git hash
     git_revision = git_revision[:10]
 
@@ -168,7 +174,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
     # 3. generate rules
     for license_and_rule in licenses_and_rules:
         extension = license_and_rule['extension']
-        tags = ['scancode']
+        tag = origin.replace(' ', '_')
+        tag = tag.replace('-', '_')
+        tags = [tag.lower()]
         if extension == '.RULE':
             tags.append('from_rule')
         elif extension == '.LICENSE':
@@ -307,7 +315,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                         # parameters. This is quite ugly and should be refactored TODO
                         meta = {
                                 'original': pathlib.Path(f).stem,
-                                'origin': 'ScanCode Toolkit',
+                                'origin': origin,
                                }
 
                         if extension == '.LICENSE':
