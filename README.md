@@ -73,7 +73,9 @@ To run `generate_yara_rule.py` a Git checkout of ScanCode Toolkit is needed.
 The reason the Git checkout is needed is to determine the Git commit hash of
 the top level directory, as this will be stored in every rule, so it is easy
 to see from which version of the ScanCode Toolkit rules were used to create
-the YARA rules.
+the YARA rules. Note: the `generate_yara_rule.py` script will not run `git`
+to determine the Git revision, so if the Git revision is known it isn't
+necessary that a Git checkout of ScanCode Toolkit is used.
 
 Furthermore, a few Python dependencies need to be installed:
 
@@ -83,8 +85,7 @@ Furthermore, a few Python dependencies need to be installed:
 1. `tlsh`
 1. `yara-python`
 
-as well as `git` to determine the Git commit hash of the top level directory of
-ScanCode Toolkit.
+Then the `generate_yara_rule.py` can be run as follows:
 
 ```console
 $ python generate_yara_rule.py -i /path/to/licensedcode/data/ -o /path/to/output -g <git-hash> -s <token sequence length>
@@ -174,6 +175,19 @@ characters. This is similar to what ScanCode Toolkit does.
 After generating the rules the program compiles the YARA rule files into a
 binary YARA object, making scanning more efficient. Manually compiling rules
 is not necessary and entirely optional (but possible).
+
+By default it is assumed that rules come from ScanCode Toolkit, but rules can
+also be from another origin (note: `generate_yara_rule.py` assumes a specific
+directory structure). This can be recorded by using the `--origin` parameter:
+
+```
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 7 -s 14 -s 9 --origin="Hayaku"
+```
+
+The `--origin` parameter can contain ASCII letters and digits, as well as
+spaces, hyphens and underscores, but no other characters.
+
+Merging of rule sets from different origins is currently not yet possible.
 
 ## YARA result files locations
 
