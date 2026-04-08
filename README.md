@@ -119,10 +119,11 @@ the {{GNU General Public License}}
 into:
 
 ```
-rule rule_gpl_226: from_rule
+rule rule_gpl_226: scancode from_rule
 {
     meta:
         original = "gpl_226"
+        origin = "ScanCode Toolkit"
         overlap = 1
         sequence = 7
         size = 107

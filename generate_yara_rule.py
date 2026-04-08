@@ -24,10 +24,11 @@ STRIP_CHARS = string.punctuation.replace('+', '')
 
 
 def write_file(out_name, required_phrases, content, meta, rule_name,
-               sequence_length, tag, file_size, token_overlap, words):
+               sequence_length, tags, file_size, token_overlap, words):
     with open(out_name, 'w') as yara_file:
-        # first the rule name, with a tag
-        yara_file.write(f'rule {rule_name}: {tag}\n')
+        # first the rule name, with tags
+        yara_tags = " ".join(tags)
+        yara_file.write(f'rule {rule_name}: {yara_tags}\n')
 
         # then create the metadata section
         yara_file.write("{")
@@ -165,10 +166,11 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
     # 3. generate rules
     for license_and_rule in licenses_and_rules:
         extension = license_and_rule['extension']
+        tags = ['scancode']
         if extension == '.RULE':
-            tag = 'from_rule'
+            tags.append('from_rule')
         elif extension == '.LICENSE':
-            tag = 'from_license'
+            tags.append('from_license')
 
         # create the directories for each extension/sequence length combination
         for sequence_length in sequence_lengths:
@@ -303,13 +305,14 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
                         # parameters. This is quite ugly and should be refactored TODO
                         meta = {
                                 'original': pathlib.Path(f).stem,
+                                'origin': 'ScanCode Toolkit',
                                }
 
                         if extension == '.LICENSE':
                             meta['key'] = rule.metadata['key']
 
                         write_file(out_name, required_phrases, content,
-                                   meta, rule_name, sequence_length, tag,
+                                   meta, rule_name, sequence_length, tags,
                                    len(rule_content.encode()), token_overlap, words)
 
                         # add an include statement to the top level file
