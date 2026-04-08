@@ -92,13 +92,13 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
 @click.option('--origin', default='ScanCode Toolkit', show_default=True, help='rule set origin')
 def main(input_directory, output_directory, git_revision, sequence_lengths,
          token_overlap, origin):
-    # should be a real directory
+    # input_directory and output_directory should be real directories
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
     if not output_directory.is_dir():
-        print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        print(f"{output_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
     # use abbreviated Git hash
