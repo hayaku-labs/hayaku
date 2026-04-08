@@ -150,8 +150,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths, toke
         top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
-    licenses_meta = {'git': git_revision, 'licenses': {}}
-    rules_meta = {'git': git_revision, 'rules': {}}
+    licenses_meta = {'origin': 'ScanCode Toolkit', 'git': git_revision, 'licenses': {}}
+    rules_meta = {'origin': 'ScanCode Toolkit', 'git': git_revision, 'rules': {}}
 
     licenses_and_rules = [
         {'extension': '.RULE', 'directory': rule_directory},
