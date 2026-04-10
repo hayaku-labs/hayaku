@@ -26,7 +26,8 @@ STRIP_CHARS = string.punctuation.replace('+', '')
 
 # A list of extensions for files that YARA should skip
 # although (some) hashes will be computed for them.
-SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
+#SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
+SKIP_EXTENSIONS = set()
 
 SKIP_DIRECTORIES = set(['.git'])
 
