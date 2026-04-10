@@ -10,6 +10,8 @@ let
     pygments
     python-frontmatter
     tlsh
+    tree-sitter
+    tree-sitter-language-pack
     yara-python
   ]);
     
@@ -19,4 +21,6 @@ pkgs.mkShell {
     my-python
     yara
   ];
+
+
 }
