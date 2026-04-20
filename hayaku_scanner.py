@@ -10,7 +10,9 @@ import json
 import multiprocessing
 import pathlib
 import re
+import shutil
 import string
+import subprocess
 import sys
 
 import click
@@ -55,8 +57,13 @@ TLSH_MAXIMUM = 20971520
 
 BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data"
 
-def report(report_queue, input_directory, result_directory,
-           licenses_meta, rules_meta, purl, cache, verbose):
+@click.group()
+def app():
+    pass
+
+
+def license_report(report_queue, input_directory, result_directory,
+                   licenses_meta, rules_meta, purl, cache, verbose):
     '''Get YARA matches and write results to a file'''
     while True:
         # Grab a result from the report queue
@@ -75,35 +82,35 @@ def report(report_queue, input_directory, result_directory,
             # with the regular ScanCode Toolkit reports. Every report will
             # include the type (always 'file'), the file hashes and some
             # metadata about the scan environment.
-            license_report = {'type': 'file',
-                              'hashes': file_hashes,
-                              'size': source_file.stat().st_size,
-                              'tool': {'name': 'hayaku',
-                                       'dependencies': TOOL_VERSIONS,
-                                       'scancode_git': licenses_meta['git'],
-                                      },
-                              'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                             }
+            file_report = {'type': 'file',
+                            'hashes': file_hashes,
+                            'size': source_file.stat().st_size,
+                            'tool': {'name': 'hayaku',
+                                     'dependencies': TOOL_VERSIONS,
+                                     'scancode_git': licenses_meta['git'],
+                                    },
+                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                          }
 
             if not scan_meta['success']:
                 print(f"Could not process {source_file}: {scan_meta['error']['message']}",
                       file=sys.stderr)
-                license_report['scan_error'] = scan_meta['error']
+                file_report['scan_error'] = scan_meta['error']
             elif matches:
                 if verbose:
                     print(f"Match found for {source_file}")
                     sys.stdout.flush()
 
                 # For successful matches record some more metadata about the rules
-                license_report['token_sequence'] = matches[0]['meta']['sequence']
-                license_report['token_overlap'] = matches[0]['meta']['overlap']
+                file_report['token_sequence'] = matches[0]['meta']['sequence']
+                file_report['token_overlap'] = matches[0]['meta']['overlap']
 
                 # Record the programming language that pygments thinks the file was
                 # written in. This is not perfect as pygments (as currently used)
                 # depends on the file extension. As files could have been renamed to
                 # use a different extension this data could in fact be a bit
                 # non-deterministic.
-                license_report['programming language'] = meta['programming_language']
+                file_report['programming language'] = meta['programming_language']
 
                 # As multiple licenses can be found and need to be reported
                 # keep track of whatever was found.
@@ -344,12 +351,12 @@ def report(report_queue, input_directory, result_directory,
                         license_detections.append(license_detection)
 
                 try:
-                    license_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
+                    file_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
                 except KeyError:
-                    license_report['license_detections'] = license_detections
-                license_report['copyrights'] = []
-                license_report['holders'] = []
-                license_report['authors'] = []
+                    file_report['license_detections'] = license_detections
+                file_report['copyrights'] = []
+                file_report['holders'] = []
+                file_report['authors'] = []
 
             # create a directory structure for the output directory if there actually are
             # results. This directory is named so there aren't potentially
@@ -359,7 +366,7 @@ def report(report_queue, input_directory, result_directory,
 
             # Write results as JSON.
             with open(report_file, 'w') as outfile:
-                json.dump(license_report, outfile, indent=4)
+                json.dump(file_report, outfile, indent=4)
 
         # symlink the results. These should be relative symlinks so the
         # entire directory can be deployed somewhere else without symlinks
@@ -509,7 +516,7 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
 
             try:
                 matches = rules.match(data=content, timeout=60)
-            except yara.TimeoutError as e:
+            except yara.TimeoutError:
                 scan_meta['success'] = False
                 scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
                 report_queue.put((scan_meta, source_file, meta, []))
@@ -564,7 +571,7 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
         scan_queue.task_done()
 
 
-@click.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
+@app.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--out-directory', '-o', required=True, help='Output directory',
@@ -580,9 +587,9 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--verbose', '-v', is_flag=True)
-def main(input_directory, out_directory, rules_file, jobs,
+def license_scan(input_directory, out_directory, rules_file, jobs,
          reporting_jobs, ignore_list, purl, cache, verbose):
-    '''Scan a single PURL'''
+    '''License scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
         print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
@@ -599,11 +606,13 @@ def main(input_directory, out_directory, rules_file, jobs,
         print(e, file=sys.stderr)
         sys.exit(1)
 
+    licenses_out_directory = out_directory / 'licenses'
+
     # create a tree structure for the output results
-    (out_directory / 'sha256').mkdir(exist_ok=True)
+    (licenses_out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
 
     # TODO: validate and clean up the PURL before creating a directory
-    (out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
+    (licenses_out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
 
     # load the JSON metadata, from the same directory
     # as the YARA compiled rules
@@ -631,9 +640,9 @@ def main(input_directory, out_directory, rules_file, jobs,
     # For scans with many cached results run time is significantly
     # reduced when there are more reporting queues.
     for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=report, args=(report_queue, input_directory,
-                                                         out_directory, licenses_meta, rules_meta,
-                                                         purl, cache, verbose))
+        p = multiprocessing.Process(target=license_report, args=(report_queue, input_directory,
+                                                         licenses_out_directory, licenses_meta,
+                                                         rules_meta, purl, cache, verbose))
         process_pool.append(p)
 
     comments_only = False
@@ -660,7 +669,7 @@ def main(input_directory, out_directory, rules_file, jobs,
     for i in range(0, min(jobs, num_files)):
         p = multiprocessing.Process(target=match_yara,
                 args=(scan_queue, report_queue, str(rules_file),
-                      out_directory, comments_only, cache, verbose))
+                      licenses_out_directory, comments_only, cache, verbose))
         process_pool.append(p)
 
     for p in process_pool:
@@ -673,5 +682,154 @@ def main(input_directory, out_directory, rules_file, jobs,
     for p in process_pool:
         p.terminate()
 
+def symbols_report(report_queue, input_directory, symbols_out_directory, purl, cache, verbose):
+    while True:
+        report = report_queue.get()
+        report_queue.task_done()
+
+
+def get_symbols(scan_queue, report_queue, symbols_out_directory,
+                      comments_only, cache, verbose):
+    while True:
+        source_file = scan_queue.get()
+        scan_queue.task_done()
+
+@app.command(short_help='Extract symbols (function names, method names, strings, etc.)')
+@click.option('--input-directory', '-i', required=True, help='Code directory to scan',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--out-directory', '-o', required=True, help='Output directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
+              help='Number of jobs running simultaneously')
+@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
+              help='Number of reporting jobs running simultaneously (see README)')
+@click.option('--ignore-list', help='file with paths to ignore (one per line)',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--purl', required=True, help='PURL identifier for the package')
+@click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--verbose', '-v', is_flag=True)
+def extract_symbols(input_directory, out_directory, jobs,
+         reporting_jobs, ignore_list, purl, cache, verbose):
+    '''Extract symbols for a single PURL'''
+    # should be a real directory
+    if not input_directory.is_dir():
+        print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    if not out_directory.is_dir():
+        print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    # make sure the required tools exist and that they can be succesfully run
+    if shutil.which('ctags') is None:
+        print("Required program ctags not found, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        p = subprocess.Popen(['ctags', '--version'], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        (outputmsg, errormsg) = p.communicate()
+        if p.returncode != 0:
+            print("Required program ctags cannot be run, exiting.", file=sys.stderr)
+            sys.exit(1)
+
+        ctags_re = re.search(rb'Universal Ctags ([\d\.]+)', outputmsg)
+        if not ctags_re:
+            print("Required program ctags is not Universal Ctags, exiting.", file=sys.stderr)
+            sys.exit(1)
+        ctags_version = ctags_re.groups()[0].decode()
+    except:
+        print("Required program ctags cannot be run, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    if shutil.which('xgettext') is None:
+        print("Required program xgettext not found, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        p = subprocess.Popen(['xgettext', '-V'], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        (outputmsg, errormsg) = p.communicate()
+
+        if p.returncode != 0:
+            print("Required program xgettext cannot be run, exiting.", file=sys.stderr)
+            sys.exit(1)
+
+        xgettext_re = re.search(rb'xgettext \(GNU gettext-tools\) ([\d\.]+)', outputmsg)
+        if not xgettext_re:
+            print("Required program xgettext is not GNU gettext-tools, exiting.", file=sys.stderr)
+            sys.exit(1)
+        xgettext_version = xgettext_re.groups()[0].decode()
+    except:
+        print("Required program xgettext cannot be run, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    tool_versions = {'python': sys.version,
+                     'ctags': ctags_version,
+                     'xgettext': xgettext_version,
+                    }
+
+    symbols_out_directory = out_directory / 'symbols'
+
+    # create a tree structure for the output results
+    (symbols_out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
+
+    # TODO: validate and clean up the PURL before creating a directory
+    (symbols_out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
+
+    # create several queues, depending on the number of processes
+    scan_manager = multiprocessing.Manager()
+
+    scan_queue = scan_manager.Queue(maxsize=0)
+    report_queue = scan_manager.Queue(maxsize=0)
+    process_pool = []
+
+    # Add the processes for the reporting queue.
+    # For scans with many cached results run time is significantly
+    # reduced when there are more reporting queues.
+    for i in range(0, reporting_jobs):
+        p = multiprocessing.Process(target=symbols_report, args=(report_queue, input_directory,
+                                                         symbols_out_directory, purl,
+                                                         cache, verbose))
+        process_pool.append(p)
+
+    comments_only = False
+
+    # now walk the input directory, and scan each file. This will later be
+    # turned into a proper multiprocessed version with a queue
+    num_files = 0
+    for directory, subdirectories, files in input_directory.walk():
+        for s in SKIP_DIRECTORIES:
+            try:
+                pos = subdirectories.index(s)
+                del subdirectories[pos]
+            except Exception:
+                pass
+        for f in sorted(files):
+            # add files to the queue, except things that are not files
+            # (pipe, FIFO, etc.). Symbolic links to actual files are
+            # included. Probably these should not be included as such TODO
+            if not (directory / f).is_file():
+                continue
+            scan_queue.put(directory / f)
+            num_files += 1
+
+    for i in range(0, min(jobs, num_files)):
+        p = multiprocessing.Process(target=get_symbols,
+                args=(scan_queue, report_queue, symbols_out_directory,
+                      comments_only, cache, verbose))
+        process_pool.append(p)
+
+    for p in process_pool:
+        p.start()
+
+    scan_queue.join()
+    report_queue.join()
+
+    # finally terminate all the processes
+    for p in process_pool:
+        p.terminate()
+
+
 if __name__ == "__main__":
-    main()
+    app()
