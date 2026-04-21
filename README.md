@@ -47,7 +47,7 @@ Now the rules have been generated for use with YARA and are available in
 1. run:
 
 ```console
-$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 Results will be in the output directory (`/tmp/output`). There are two views of
@@ -259,7 +259,7 @@ called `hayaku_scanner.py`.
 For example:
 
 ```console
-$ python hayaku_scanner.py -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_9.yarac --jobs=8 -o /tmp/out
+$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_9.yarac --jobs=8 -o /tmp/out
 ```
 
 # Shortcomings and remedies
@@ -333,13 +333,13 @@ difference for a fairly big source code archive:
 $ find ~/git/glibc/ -type f | grep -v '\.git' | wc -l
 20826
 
-$ time python hayaku_scanner.py -i ~/git/glibc/ -o /tmp/out/ -r /tmp/rules/license_rules_25.yarac -j 8 --purl=pkg:sid/glibc
+$ time python hayaku_scanner.py license-scan -i ~/git/glibc/ -o /tmp/out/ -r /tmp/rules/license_rules_25.yarac -j 8 --purl=pkg:sid/glibc
 
 real	3m15.941s
 user	23m9.804s
 sys	0m27.169s
 
-$ time python hayaku_scanner.py -i ~/git/glibc/ -o /tmp/out/ -r /tmp/rules/license_rules_40.yarac -j 8 --purl=pkg:sid/glibc
+$ time python hayaku_scanner.py license-scan -i ~/git/glibc/ -o /tmp/out/ -r /tmp/rules/license_rules_40.yarac -j 8 --purl=pkg:sid/glibc
 
 real	1m53.004s
 user	13m17.827s
@@ -495,7 +495,7 @@ statistics about which file was scanned, whether or not there was a match and
 how long processing a single file took, for example:
 
 ```
-$ python hayaku_scanner.py -i ~/git/glibc -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/glibc --verbose > /tmp/glibc-stats
+$ python hayaku_scanner.py license-scan -i ~/git/glibc -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/glibc --verbose > /tmp/glibc-stats
 ```
 
 The file `/tmp/glibc-stats` can then be searched using a few simple shell
