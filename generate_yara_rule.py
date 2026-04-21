@@ -158,8 +158,8 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
         top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
-    licenses_meta = {'origin': origin, 'git': git_revision, 'licenses': {}}
-    rules_meta = {'origin': origin, 'git': git_revision, 'rules': {}}
+    licenses_meta = {'origin': origin, 'git': git_revision, 'count': 0, 'licenses': {}}
+    rules_meta = {'origin': origin, 'git': git_revision, 'count': 0, 'rules': {}}
 
     licenses_and_rules = [
         {'extension': '.RULE', 'directory': rule_directory},
@@ -358,8 +358,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
     # now write the metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later
     # without needing access to the full ScanCode Toolkit license database
+    rules_meta['count'] = len(rules_meta['rules'])
     with open(output_directory / 'rules_meta.json', 'w') as out:
         json.dump(rules_meta, out, indent=4)
+    licenses_meta['count'] = len(licenses_meta['licenses'])
     with open(output_directory / 'licenses_meta.json', 'w') as out:
         json.dump(licenses_meta, out, indent=4)
 
