@@ -204,6 +204,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                     if rule['is_deprecated']:
                         continue
 
+                # TODO: skip license clues for now. These should
+                # probably be added back at a later time.
+                if 'is_license_clue' in rule:
+                    if rule['is_license_clue']:
+                        continue
+
                 # TODO: skip false positives for now, leave these for ScanCode
                 if 'is_false_positive' in rule:
                     if rule['is_false_positive']:
