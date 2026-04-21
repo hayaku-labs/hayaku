@@ -22,6 +22,8 @@ import pygments.lexers
 import tlsh
 import yara
 
+HAYAKU_VERSION = "0.1"
+
 # A list of punctuation characters that are stripped around tokens,
 # except the + sign (which is later only removed from the left hand
 # side of the token), similar to what ScanCode Toolkit does.
@@ -87,6 +89,7 @@ def license_report(report_queue, input_directory, result_directory,
             file_report = {'type': 'file',
                             'hashes': file_hashes,
                             'tool': {'name': 'hayaku',
+                                     'version': HAYAKU_VERSION,
                                      'dependencies': tool_versions,
                                      'scancode_git': licenses_meta['git'],
                                     },
@@ -872,7 +875,7 @@ def report_metadata(report_queue, input_directory, result_directory, purl, cache
 
     while True:
         # Grab a result from the report queue
-        scan_meta, source_file, meta = report_queue.get()
+        source_file, meta = report_queue.get()
         file_hashes = meta['file_hashes']
         file_sha256 = file_hashes['sha256']
 
@@ -886,6 +889,7 @@ def report_metadata(report_queue, input_directory, result_directory, purl, cache
                             'hashes': file_hashes,
                             'size': source_file.stat().st_size,
                             'tool': {'name': 'hayaku',
+                                     'version': HAYAKU_VERSION,
                                      'dependencies': tool_versions,
                                     },
                             'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
@@ -930,8 +934,6 @@ def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
         source_file = scan_queue.get()
         meta = {}
         file_size = source_file.stat().st_size
-
-        scan_meta = {}
 
         if verbose:
             scanning_start = datetime.datetime.now(datetime.UTC)
@@ -984,8 +986,7 @@ def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
                 file_sha256 = hash_results['sha256']
                 old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
                 if old_result.exists():
-                    scan_meta['success'] = True
-                    report_queue.put((scan_meta, source_file, meta))
+                    report_queue.put((source_file, meta))
                     if verbose:
                         scanning_end = datetime.datetime.now(datetime.UTC)
                         print(f"{scanning_end} Scanning end {source_file}")
@@ -1003,8 +1004,7 @@ def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
 
             meta['programming_language'] = programming_language
 
-            scan_meta['success'] = True
-            report_queue.put((scan_meta, source_file, meta))
+            report_queue.put((source_file, meta))
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
@@ -1012,8 +1012,8 @@ def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
             print(f"{scanning_end-scanning_start} Scan duration {source_file}")
             sys.stdout.flush()
 
-
         scan_queue.task_done()
+
 
 @app.command(short_help='Extract metadata (hashes, file size, etc.)')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
