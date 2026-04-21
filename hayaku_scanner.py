@@ -693,6 +693,9 @@ def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
             print(f"{scanning_start} Scanning start {source_file}")
             sys.stdout.flush()
 
+        xgettext = []
+        ctags = []
+
         # open the file, compute hashes, guess the programming
         # language and extract symbols
         try:
@@ -727,6 +730,7 @@ def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
                 old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
                 if old_result.exists():
                     scan_meta['success'] = True
+                    report_queue.put((source_file, xgettext, ctags, meta))
                     if verbose:
                         scanning_end = datetime.datetime.now(datetime.UTC)
                         print(f"{scanning_end} Scanning end {source_file}")
@@ -738,9 +742,6 @@ def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
             scan_meta['success'] = False
             scan_queue.task_done()
             continue
-
-        xgettext = []
-        ctags = []
 
         # run ctags including the start/end line number and language, excluding
         # file-limited visibility, path and pattern (see ctags manpage).
