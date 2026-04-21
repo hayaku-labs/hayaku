@@ -45,6 +45,23 @@ ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
              'iso2022_jp_ext', 'iso2022_kr', 'shift_jis',
              'shift_jis_2004', 'shift_jisx0213']
 
+REMOVE_CHARACTERS = ['\a', '\b', '\v', '\f', '\x01', '\x02', '\x03', '\x04',
+                     '\x05', '\x06', '\x0e', '\x0f', '\x10', '\x11', '\x12',
+                     '\x13', '\x14', '\x15', '\x16', '\x17', '\x18', '\x19',
+                     '\x1a', '\x1b', '\x1c', '\x1d', '\x1e', '\x1f', '\x7f']
+
+REMOVE_CHARACTERS_TABLE = str.maketrans({'\a': '', '\b': '', '\v': '',
+                                         '\f': '', '\x01': '', '\x02': '',
+                                         '\x03': '', '\x04': '', '\x05': '',
+                                         '\x06': '', '\x0e': '', '\x0f': '',
+                                         '\x10': '', '\x11': '', '\x12': '',
+                                         '\x13': '', '\x14': '', '\x15': '',
+                                         '\x16': '', '\x17': '', '\x18': '',
+                                         '\x19': '', '\x1a': '', '\x1b': '',
+                                         '\x1c': '', '\x1d': '', '\x1e': '',
+                                         '\x1f': '', '\x7f': ''
+                                        })
+
 # read data in blocks of 10 MiB
 READ_SIZE = 10485760
 
@@ -742,6 +759,64 @@ def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
             scan_meta['success'] = False
             scan_queue.task_done()
             continue
+
+        # run xgettext
+        p = subprocess.Popen(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE)
+        (stdout, stderr) = p.communicate()
+
+        if p.returncode == 0 and stdout != b'':
+            # process the output of standard out
+            lines = stdout.splitlines()
+            line_numbers = []
+            for line in lines:
+                if line.strip() == b'':
+                    continue
+                if line.startswith(b'#'):
+                    # skip comments, hints, etc.
+                    if line.startswith(b'#') and str(source_file).encode() in line:
+                        line_nr = int(line.decode().rsplit(':')[-1])
+                        line_numbers.append(line_nr)
+                    continue
+                if line.startswith(b'msgstr'):
+                    line_numbers = []
+                    continue
+                try:
+                    decoded_line = line.decode()
+
+                    if decoded_line.startswith('msgid '):
+                        msg_id = decoded_line[7:-1]
+                    else:
+                        msg_id = decoded_line[1:-1]
+
+                    # this is a bit of a horrible hack
+                    # https://stackoverflow.com/questions/1885181/how-to-un-escape-a-backslash-escaped-string
+                    try:
+                        msg_id = msg_id.encode('utf-8', 'backslashreplace').decode('unicode-escape')
+                    except:
+                        continue
+
+                    # backslashes should have been replaced now so split on newlines
+                    msg_ids = msg_id.splitlines()
+                    for m in msg_ids:
+                        for rc in REMOVE_CHARACTERS:
+                            if rc in m:
+                                m = m.translate(REMOVE_CHARACTERS_TABLE)
+
+                        if m == '':
+                            continue
+
+                        # ignore whitespace-only strings
+                        if re.match(r'^\s+$', m) is not None:
+                            continue
+
+                        # record a little bit more meta information
+                        # such as the line the string appears in.
+                        for l in line_numbers:
+                            xgettext.append({'string': m, 'line': l})
+                except:
+                    pass
 
         # run ctags including the start/end line number and language, excluding
         # file-limited visibility, path and pattern (see ctags manpage).
