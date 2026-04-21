@@ -15,6 +15,7 @@ import string
 import subprocess
 import sys
 
+# external dependencies
 import click
 import pygments
 import pygments.lexers
@@ -42,29 +43,30 @@ ENCODINGS = ['utf-8', 'latin-1', 'euc_jp', 'euc_jis_2004',
              'iso2022_jp_ext', 'iso2022_kr', 'shift_jis',
              'shift_jis_2004', 'shift_jisx0213']
 
-# Collect versions of several dependencies to record in the scan
-# results, as a low quality environment. This can be used to invalidate
-# results in case there are significant updates to tools (for example
-# that fix errors).
-TOOL_VERSIONS = {'python': sys.version,
-                 'pygments': pygments.__version__,
-                 'tlsh': tlsh.__version__,
-                 'yara': yara.__version__,
-                }
+# read data in blocks of 10 MiB
+READ_SIZE = 10485760
 
 # TLSH maximum size, currently 20 MiB, can likely be reduced
 TLSH_MAXIMUM = 20971520
 
 BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data"
 
+
 @click.group()
 def app():
     pass
 
-
 def license_report(report_queue, input_directory, result_directory,
                    licenses_meta, rules_meta, purl, cache, verbose):
     '''Get YARA matches and write results to a file'''
+    # Collect versions of several dependencies to record in the scan
+    # results, as a low quality environment. This can be used to invalidate
+    # results in case there are significant updates to tools (for example
+    # that fix errors).
+    tool_versions = {'python': sys.version,
+                     'yara': yara.__version__,
+                    }
+
     while True:
         # Grab a result from the report queue
         scan_meta, source_file, meta, matches = report_queue.get()
@@ -84,9 +86,8 @@ def license_report(report_queue, input_directory, result_directory,
             # metadata about the scan environment.
             file_report = {'type': 'file',
                             'hashes': file_hashes,
-                            'size': source_file.stat().st_size,
                             'tool': {'name': 'hayaku',
-                                     'dependencies': TOOL_VERSIONS,
+                                     'dependencies': tool_versions,
                                      'scancode_git': licenses_meta['git'],
                                     },
                             'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
@@ -104,13 +105,6 @@ def license_report(report_queue, input_directory, result_directory,
                 # For successful matches record some more metadata about the rules
                 file_report['token_sequence'] = matches[0]['meta']['sequence']
                 file_report['token_overlap'] = matches[0]['meta']['overlap']
-
-                # Record the programming language that pygments thinks the file was
-                # written in. This is not perfect as pygments (as currently used)
-                # depends on the file extension. As files could have been renamed to
-                # use a different extension this data could in fact be a bit
-                # non-deterministic.
-                file_report['programming language'] = meta['programming_language']
 
                 # As multiple licenses can be found and need to be reported
                 # keep track of whatever was found.
@@ -386,10 +380,7 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
                comments_only, cache, verbose):
     '''Match a single file with YARA rules, after optional filtering'''
     # supported hash algorithms from hashlib
-    hash_algorithms = ['sha256', 'md5', 'sha1']
-
-    # read data in blocks of 10 MiB
-    read_size = 10485760
+    hash_algorithms = ['sha256']
 
     # load YARA rules
     rules = yara.load(rules_file)
@@ -413,16 +404,11 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
             for h in hash_algorithms:
                 hashes[h] = hashlib.new(h)
 
-            # create a TLSH hash. TODO: tlsh doesn't make sense for
-            # things like graphics or audio files.
-            if file_size <= TLSH_MAXIMUM:
-                tlsh_hash = tlsh.Tlsh()
-
             # then read the data and compute various hashes for the file,
             # so data can be cached for later use
             file_content = b''
             bytes_processed = 0
-            scanbytes = bytearray(read_size)
+            scanbytes = bytearray(READ_SIZE)
             bytes_read = infile.readinto(scanbytes)
 
             while bytes_read != 0:
@@ -430,20 +416,11 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
                 data = memoryview(scanbytes[:bytes_read])
                 for h in hashes:
                     hashes[h].update(data)
-                if file_size <= TLSH_MAXIMUM:
-                    tlsh_hash.update(data.tobytes())
                 bytes_read = infile.readinto(scanbytes)
                 file_content += data
 
             hash_results = dict([(algorithm, computed_hash.hexdigest())
                 for algorithm, computed_hash in hashes.items()])
-
-            if file_size <= TLSH_MAXIMUM:
-                try:
-                    tlsh_hash.final()
-                    hash_results['tlsh'] = tlsh_hash.hexdigest()
-                except ValueError:
-                    pass
 
             meta['file_hashes'] = hash_results
 
@@ -475,15 +452,6 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
                 report_queue.put((scan_meta, source_file, meta, []))
                 scan_queue.task_done()
                 continue
-
-            programming_language = ''
-            try:
-                programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
-                programming_language = programming_language.name
-            except pygments.util.ClassNotFound:
-                pass
-
-            meta['programming_language'] = programming_language
 
             # TODO: extract comments from files based on extension
             # and scan the comments instead as that is the most likely
@@ -682,16 +650,80 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     for p in process_pool:
         p.terminate()
 
-def symbols_report(report_queue, input_directory, symbols_out_directory, purl, cache, verbose):
+def symbols_report(report_queue, input_directory, symbols_out_directory,
+                   purl, cache, tool_versions, verbose):
     while True:
-        report = report_queue.get()
+        # Grab a result from the report queue
+        scan_meta, source_file, meta, matches = report_queue.get()
+        file_hashes = meta['file_hashes']
+        file_sha256 = file_hashes['sha256']
+
+        # First check if the file already exists.
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
+
         report_queue.task_done()
 
 
 def get_symbols(scan_queue, report_queue, symbols_out_directory,
                       comments_only, cache, verbose):
+    '''Extract symbols from source code files using ctags and xgettext'''
+    # supported hash algorithms from hashlib
+    hash_algorithms = ['sha256']
     while True:
         source_file = scan_queue.get()
+        meta = {}
+        file_size = source_file.stat().st_size
+
+        scan_meta = {}
+
+        if verbose:
+            scanning_start = datetime.datetime.now(datetime.UTC)
+            print(f"{scanning_start} Scanning start {source_file}")
+            sys.stdout.flush()
+
+        # open the file, compute hashes, guess the programming
+        # language and extract symbols
+        with open(source_file, 'rb') as infile:
+            hashes = {}
+            for h in hash_algorithms:
+                hashes[h] = hashlib.new(h)
+
+            # then read the data and compute various hashes for the file,
+            # so data can be cached for later use
+            file_content = b''
+            bytes_processed = 0
+            scanbytes = bytearray(READ_SIZE)
+            bytes_read = infile.readinto(scanbytes)
+
+            while bytes_read != 0:
+                bytes_processed += bytes_read
+                data = memoryview(scanbytes[:bytes_read])
+                for h in hashes:
+                    hashes[h].update(data)
+                bytes_read = infile.readinto(scanbytes)
+                file_content += data
+
+            hash_results = dict([(algorithm, computed_hash.hexdigest())
+                for algorithm, computed_hash in hashes.items()])
+
+            meta['file_hashes'] = hash_results
+
+            if cache:
+                # Reuse results instead of rescanning
+                file_sha256 = hash_results['sha256']
+                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+                if old_result.exists():
+                    scan_meta['success'] = True
+                    #report_queue.put((scan_meta, source_file, meta, []))
+                    if verbose:
+                        scanning_end = datetime.datetime.now(datetime.UTC)
+                        print(f"{scanning_end} Scanning end {source_file}")
+                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                        sys.stdout.flush()
+                    scan_queue.task_done()
+                    continue
+
         scan_queue.task_done()
 
 @app.command(short_help='Extract symbols (function names, method names, strings, etc.)')
@@ -790,7 +822,7 @@ def extract_symbols(input_directory, out_directory, jobs,
     for i in range(0, reporting_jobs):
         p = multiprocessing.Process(target=symbols_report, args=(report_queue, input_directory,
                                                          symbols_out_directory, purl,
-                                                         cache, verbose))
+                                                         cache, tool_versions, verbose))
         process_pool.append(p)
 
     comments_only = False
@@ -830,6 +862,245 @@ def extract_symbols(input_directory, out_directory, jobs,
     for p in process_pool:
         p.terminate()
 
+def report_metadata(report_queue, input_directory, result_directory, purl, cache, verbose):
+    # Collect versions of several dependencies to record in the scan
+    # results, as a low quality environment. This can be used to invalidate
+    # results in case there are significant updates to tools (for example
+    # that fix errors).
+    tool_versions = {'python': sys.version,
+                     'pygments': pygments.__version__,
+                     'tlsh': tlsh.__version__,
+                    }
+
+    while True:
+        # Grab a result from the report queue
+        scan_meta, source_file, meta = report_queue.get()
+        file_hashes = meta['file_hashes']
+        file_sha256 = file_hashes['sha256']
+
+        # First check if the file already exists.
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
+
+        # If the file does not exist, or caching is disabled process all results.
+        if not (cache and report_file.exists()):
+            file_report = {'type': 'file',
+                            'hashes': file_hashes,
+                            'size': source_file.stat().st_size,
+                            'tool': {'name': 'hayaku',
+                                     'dependencies': tool_versions,
+                                    },
+                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                          }
+
+            # create a directory structure for the output directory if there actually are
+            # results. This directory is named so there aren't potentially
+            # millions of files in a single directory. Create the directories
+            # on demand to save inodes (this might be an issue on some file systems.
+            out_directory.mkdir(exist_ok=True, parents=True)
+
+            # Record the programming language that pygments thinks the file was
+            # written in. This is not perfect as pygments (as currently used)
+            # depends on the file extension. As files could have been renamed to
+            # use a different extension this data could in fact be a bit
+            # non-deterministic.
+            file_report['programming language'] = meta['programming_language']
+
+            # Write results as JSON.
+            with open(report_file, 'w') as outfile:
+                json.dump(file_report, outfile, indent=4)
+
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        rel_path = source_file.relative_to(input_directory)
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
+            pass
+        report_queue.task_done()
+
+
+def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
+    '''Extract symbols from source code files using ctags and xgettext'''
+    # supported hash algorithms from hashlib
+    hash_algorithms = ['sha256', 'sha512', 'sha3_512', 'md5', 'sha1']
+    while True:
+        source_file = scan_queue.get()
+        meta = {}
+        file_size = source_file.stat().st_size
+
+        scan_meta = {}
+
+        if verbose:
+            scanning_start = datetime.datetime.now(datetime.UTC)
+            print(f"{scanning_start} Scanning start {source_file}")
+            sys.stdout.flush()
+
+        # open the file, compute hashes, guess the programming
+        # language and extract symbols
+        with open(source_file, 'rb') as infile:
+            hashes = {}
+            for h in hash_algorithms:
+                hashes[h] = hashlib.new(h)
+
+            # create a TLSH hash. TODO: tlsh doesn't make sense for
+            # things like graphics or audio files.
+            if file_size <= TLSH_MAXIMUM:
+                tlsh_hash = tlsh.Tlsh()
+
+            # then read the data and compute various hashes for the file,
+            # so data can be cached for later use
+            file_content = b''
+            bytes_processed = 0
+            scanbytes = bytearray(READ_SIZE)
+            bytes_read = infile.readinto(scanbytes)
+
+            while bytes_read != 0:
+                bytes_processed += bytes_read
+                data = memoryview(scanbytes[:bytes_read])
+                for h in hashes:
+                    hashes[h].update(data)
+                if file_size <= TLSH_MAXIMUM:
+                    tlsh_hash.update(data.tobytes())
+                bytes_read = infile.readinto(scanbytes)
+                file_content += data
+
+            hash_results = dict([(algorithm, computed_hash.hexdigest())
+                for algorithm, computed_hash in hashes.items()])
+
+            if file_size <= TLSH_MAXIMUM:
+                try:
+                    tlsh_hash.final()
+                    hash_results['tlsh'] = tlsh_hash.hexdigest()
+                except ValueError:
+                    pass
+
+            meta['file_hashes'] = hash_results
+
+            if cache:
+                # Reuse results instead of rescanning
+                file_sha256 = hash_results['sha256']
+                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+                if old_result.exists():
+                    scan_meta['success'] = True
+                    report_queue.put((scan_meta, source_file, meta))
+                    if verbose:
+                        scanning_end = datetime.datetime.now(datetime.UTC)
+                        print(f"{scanning_end} Scanning end {source_file}")
+                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                        sys.stdout.flush()
+                    scan_queue.task_done()
+                    continue
+
+            programming_language = ''
+            try:
+                programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
+                programming_language = programming_language.name
+            except pygments.util.ClassNotFound:
+                pass
+
+            meta['programming_language'] = programming_language
+
+            scan_meta['success'] = True
+            report_queue.put((scan_meta, source_file, meta))
+
+        if verbose:
+            scanning_end = datetime.datetime.now(datetime.UTC)
+            print(f"{scanning_end} Scanning end {source_file}")
+            print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+            sys.stdout.flush()
+
+
+        scan_queue.task_done()
+
+@app.command(short_help='Extract metadata (hashes, file size, etc.)')
+@click.option('--input-directory', '-i', required=True, help='Code directory to scan',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--out-directory', '-o', required=True, help='Output directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
+              help='Number of jobs running simultaneously')
+@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
+              help='Number of reporting jobs running simultaneously (see README)')
+@click.option('--ignore-list', help='file with paths to ignore (one per line)',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--purl', required=True, help='PURL identifier for the package')
+@click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--verbose', '-v', is_flag=True)
+def extract_metadata(input_directory, out_directory, jobs,
+         reporting_jobs, ignore_list, purl, cache, verbose):
+    '''Extract metadata for a single PURL'''
+    # should be a real directory
+    if not input_directory.is_dir():
+        print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    if not out_directory.is_dir():
+        print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    metadata_out_directory = out_directory / 'metadata'
+
+    # create a tree structure for the output results
+    (metadata_out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
+
+    # TODO: validate and clean up the PURL before creating a directory
+    (metadata_out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
+
+    # create several queues, depending on the number of processes
+    scan_manager = multiprocessing.Manager()
+
+    scan_queue = scan_manager.Queue(maxsize=0)
+    report_queue = scan_manager.Queue(maxsize=0)
+    process_pool = []
+
+    # Add the processes for the reporting queue.
+    # For scans with many cached results run time is significantly
+    # reduced when there are more reporting queues.
+    for i in range(0, reporting_jobs):
+        p = multiprocessing.Process(target=report_metadata, args=(report_queue, input_directory,
+                                                         metadata_out_directory, purl,
+                                                         cache, verbose))
+        process_pool.append(p)
+
+    # now walk the input directory, and scan each file. This will later be
+    # turned into a proper multiprocessed version with a queue
+    num_files = 0
+    for directory, subdirectories, files in input_directory.walk():
+        for s in SKIP_DIRECTORIES:
+            try:
+                pos = subdirectories.index(s)
+                del subdirectories[pos]
+            except Exception:
+                pass
+        for f in sorted(files):
+            # add files to the queue, except things that are not files
+            # (pipe, FIFO, etc.). Symbolic links to actual files are
+            # included. Probably these should not be included as such TODO
+            if not (directory / f).is_file():
+                continue
+            scan_queue.put(directory / f)
+            num_files += 1
+
+    for i in range(0, min(jobs, num_files)):
+        p = multiprocessing.Process(target=get_metadata,
+                args=(scan_queue, report_queue,
+                      metadata_out_directory, cache, verbose))
+        process_pool.append(p)
+
+    for p in process_pool:
+        p.start()
+
+    scan_queue.join()
+    report_queue.join()
+
+    # finally terminate all the processes
+    for p in process_pool:
+        p.terminate()
 
 if __name__ == "__main__":
     app()
