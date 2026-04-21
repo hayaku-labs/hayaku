@@ -58,7 +58,7 @@ BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/lic
 def app():
     pass
 
-def license_report(report_queue, input_directory, result_directory,
+def report_license(report_queue, input_directory, result_directory,
                    licenses_meta, rules_meta, purl, cache, verbose):
     '''Get YARA matches and write results to a file'''
     # Collect versions of several dependencies to record in the scan
@@ -610,7 +610,7 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     # For scans with many cached results run time is significantly
     # reduced when there are more reporting queues.
     for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=license_report, args=(report_queue, input_directory,
+        p = multiprocessing.Process(target=report_license, args=(report_queue, input_directory,
                                                          licenses_out_directory, licenses_meta,
                                                          rules_meta, purl, cache, verbose))
         process_pool.append(p)
@@ -652,7 +652,7 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     for p in process_pool:
         p.terminate()
 
-def symbols_report(report_queue, input_directory, result_directory,
+def report_symbols(report_queue, input_directory, result_directory,
                    purl, cache, tool_versions, verbose):
     while True:
         # Grab a result from the report queue
@@ -821,7 +821,7 @@ def extract_symbols(input_directory, out_directory, jobs,
     # For scans with many cached results run time is significantly
     # reduced when there are more reporting queues.
     for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=symbols_report, args=(report_queue, input_directory,
+        p = multiprocessing.Process(target=report_symbols, args=(report_queue, input_directory,
                                                          symbols_out_directory, purl,
                                                          cache, tool_versions, verbose))
         process_pool.append(p)
