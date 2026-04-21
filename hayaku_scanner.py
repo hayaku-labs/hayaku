@@ -388,7 +388,6 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
     while True:
         source_file = scan_queue.get()
         meta = {}
-        file_size = source_file.stat().st_size
 
         scan_meta = {}
 
@@ -650,7 +649,7 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     for p in process_pool:
         p.terminate()
 
-def symbols_report(report_queue, input_directory, symbols_out_directory,
+def symbols_report(report_queue, input_directory, result_directory,
                    purl, cache, tool_versions, verbose):
     while True:
         # Grab a result from the report queue
@@ -665,7 +664,7 @@ def symbols_report(report_queue, input_directory, symbols_out_directory,
         report_queue.task_done()
 
 
-def get_symbols(scan_queue, report_queue, symbols_out_directory,
+def get_symbols(scan_queue, report_queue, result_directory,
                       comments_only, cache, verbose):
     '''Extract symbols from source code files using ctags and xgettext'''
     # supported hash algorithms from hashlib
@@ -673,7 +672,6 @@ def get_symbols(scan_queue, report_queue, symbols_out_directory,
     while True:
         source_file = scan_queue.get()
         meta = {}
-        file_size = source_file.stat().st_size
 
         scan_meta = {}
 
