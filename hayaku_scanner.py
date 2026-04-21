@@ -58,8 +58,7 @@ BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/lic
 def app():
     pass
 
-def report_license(report_queue, input_directory, result_directory,
-                   licenses_meta, rules_meta, purl, cache, verbose):
+def report_license(report_queue, input_directory, result_directory, **kwargs):
     '''Get YARA matches and write results to a file'''
     # Collect versions of several dependencies to record in the scan
     # results, as a low quality environment. This can be used to invalidate
@@ -69,9 +68,19 @@ def report_license(report_queue, input_directory, result_directory,
                      'yara': yara.__version__,
                     }
 
+    licenses_meta = kwargs.get('licenses_meta')
+    rules_meta = kwargs.get('rules_meta')
+    purl = kwargs.get('purl')
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+
     while True:
         # Grab a result from the report queue
         scan_meta, source_file, meta, matches = report_queue.get()
+        if not 'file_hashes' in meta:
+            report_queue.task_done()
+            continue
+
         file_hashes = meta['file_hashes']
         file_sha256 = file_hashes['sha256']
 
@@ -86,8 +95,7 @@ def report_license(report_queue, input_directory, result_directory,
             # with the regular ScanCode Toolkit reports. Every report will
             # include the type (always 'file'), the file hashes and some
             # metadata about the scan environment.
-            file_report = {'type': 'file',
-                            'hashes': file_hashes,
+            file_report = {'hashes': file_hashes,
                             'tool': {'name': 'hayaku',
                                      'version': HAYAKU_VERSION,
                                      'dependencies': tool_versions,
@@ -379,9 +387,13 @@ def report_license(report_queue, input_directory, result_directory,
         report_queue.task_done()
 
 
-def match_yara(scan_queue, report_queue, rules_file, result_directory,
-               comments_only, cache, verbose):
+def match_yara(scan_queue, report_queue, result_directory, **kwargs):
     '''Match a single file with YARA rules, after optional filtering'''
+    rules_file = kwargs.get('rules_file')
+    comments_only = kwargs.get('comments_only')
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256']
 
@@ -401,136 +413,141 @@ def match_yara(scan_queue, report_queue, rules_file, result_directory,
 
         # open the file, compute hashes, guess the programming
         # language and match with YARA
-        with open(source_file, 'rb') as infile:
-            hashes = {}
-            for h in hash_algorithms:
-                hashes[h] = hashlib.new(h)
+        try:
+            with open(source_file, 'rb') as infile:
+                hashes = {}
+                for h in hash_algorithms:
+                    hashes[h] = hashlib.new(h)
 
-            # then read the data and compute various hashes for the file,
-            # so data can be cached for later use
-            file_content = b''
-            bytes_processed = 0
-            scanbytes = bytearray(READ_SIZE)
-            bytes_read = infile.readinto(scanbytes)
-
-            while bytes_read != 0:
-                bytes_processed += bytes_read
-                data = memoryview(scanbytes[:bytes_read])
-                for h in hashes:
-                    hashes[h].update(data)
+                # then read the data and compute various hashes for the file,
+                # so data can be cached for later use
+                file_content = b''
+                bytes_processed = 0
+                scanbytes = bytearray(READ_SIZE)
                 bytes_read = infile.readinto(scanbytes)
-                file_content += data
 
-            hash_results = dict([(algorithm, computed_hash.hexdigest())
-                for algorithm, computed_hash in hashes.items()])
+                while bytes_read != 0:
+                    bytes_processed += bytes_read
+                    data = memoryview(scanbytes[:bytes_read])
+                    for h in hashes:
+                        hashes[h].update(data)
+                    bytes_read = infile.readinto(scanbytes)
+                    file_content += data
 
-            meta['file_hashes'] = hash_results
+                hash_results = dict([(algorithm, computed_hash.hexdigest())
+                    for algorithm, computed_hash in hashes.items()])
 
-            if cache:
-                # Reuse results instead of rescanning
-                file_sha256 = hash_results['sha256']
-                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-                if old_result.exists():
-                    scan_meta['success'] = True
-                    report_queue.put((scan_meta, source_file, meta, []))
+                meta['file_hashes'] = hash_results
+
+                if cache:
+                    # Reuse results instead of rescanning
+                    file_sha256 = hash_results['sha256']
+                    old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+                    if old_result.exists():
+                        scan_meta['success'] = True
+                        report_queue.put((scan_meta, source_file, meta, []))
+                        if verbose:
+                            scanning_end = datetime.datetime.now(datetime.UTC)
+                            print(f"{scanning_end} Scanning end {source_file}")
+                            print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                            sys.stdout.flush()
+                        scan_queue.task_done()
+                        continue
+
+                # skip some known extensions, mostly archives
+                if source_file.suffix.lower() in SKIP_EXTENSIONS:
                     if verbose:
                         scanning_end = datetime.datetime.now(datetime.UTC)
                         print(f"{scanning_end} Scanning end {source_file}")
                         print(f"{scanning_end-scanning_start} Scan duration {source_file}")
                         sys.stdout.flush()
+
+                    scan_meta['success'] = False
+                    scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
+                    report_queue.put((scan_meta, source_file, meta, []))
                     scan_queue.task_done()
                     continue
 
-            # skip some known extensions, mostly archives
-            if source_file.suffix.lower() in SKIP_EXTENSIONS:
-                if verbose:
-                    scanning_end = datetime.datetime.now(datetime.UTC)
-                    print(f"{scanning_end} Scanning end {source_file}")
-                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                    sys.stdout.flush()
+                # TODO: extract comments from files based on extension
+                # and scan the comments instead as that is the most likely
+                # place where license texts will be found.
+                if comments_only:
+                    pass
 
-                scan_meta['success'] = False
-                scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
-                report_queue.put((scan_meta, source_file, meta, []))
-                scan_queue.task_done()
-                continue
+                # Clean the content, similar as for the rules.
+                # Not all files are pure UTF-8 but might contain
+                # characters in other charset such as latin-1, so first
+                # decode properly.
+                # example: busybox-1.37.0/modutils/modutils-24.c
+                encoding_successful = False
+                for encoding in ENCODINGS:
+                    try:
+                        tokens = file_content.lower().decode(encoding).split()
+                        encoding_successful = True
+                        content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+                    except UnicodeDecodeError:
+                        continue
+                    if encoding_successful:
+                        break
 
-            # TODO: extract comments from files based on extension
-            # and scan the comments instead as that is the most likely
-            # place where license texts will be found.
-            if comments_only:
-                pass
-
-            # Clean the content, similar as for the rules.
-            # Not all files are pure UTF-8 but might contain
-            # characters in other charset such as latin-1, so first
-            # decode properly.
-            # example: busybox-1.37.0/modutils/modutils-24.c
-            encoding_successful = False
-            for encoding in ENCODINGS:
-                try:
-                    tokens = file_content.lower().decode(encoding).split()
-                    encoding_successful = True
-                    content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
-                except UnicodeDecodeError:
+                if not encoding_successful:
+                    scan_meta['success'] = False
+                    scan_meta['error'] = {'message': 'decoding failed', 'reason': 'encoding'}
+                    report_queue.put((scan_meta, source_file, meta, []))
+                    scan_queue.task_done()
                     continue
-                if encoding_successful:
-                    break
 
-            if not encoding_successful:
-                scan_meta['success'] = False
-                scan_meta['error'] = {'message': 'decoding failed', 'reason': 'encoding'}
-                report_queue.put((scan_meta, source_file, meta, []))
-                scan_queue.task_done()
-                continue
+                try:
+                    matches = rules.match(data=content, timeout=60)
+                except yara.TimeoutError:
+                    scan_meta['success'] = False
+                    scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
+                    report_queue.put((scan_meta, source_file, meta, []))
+                    scan_queue.task_done()
+                    continue
 
-            try:
-                matches = rules.match(data=content, timeout=60)
-            except yara.TimeoutError:
-                scan_meta['success'] = False
-                scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
-                report_queue.put((scan_meta, source_file, meta, []))
-                scan_queue.task_done()
-                continue
+                # YARA match objects cannot be pickled, so first rework to a regular dict
+                # https://github.com/VirusTotal/yara-python/issues/84
+                matches_cleaned = []
+                if matches:
+                    for m in matches:
+                        match_object = {}
+                        match_object['rule'] = m.rule
+                        match_object['namespace'] = m.namespace
+                        match_object['tags'] = m.tags
+                        match_object['meta'] = m.meta
 
-            # YARA match objects cannot be pickled, so first rework to a regular dict
-            # https://github.com/VirusTotal/yara-python/issues/84
-            matches_cleaned = []
-            if matches:
-                for m in matches:
-                    match_object = {}
-                    match_object['rule'] = m.rule
-                    match_object['namespace'] = m.namespace
-                    match_object['tags'] = m.tags
-                    match_object['meta'] = m.meta
+                        matched_strings = []
+                        for s in m.strings:
+                            matched_string = {}
+                            matched_string['identifier'] = s.identifier
+                            instances = []
+                            for i in s.instances:
+                                instance = {}
+                                instance['matched_data'] = i.matched_data
+                                instance['matched_length'] = i.matched_length
+                                instance['offset'] = i.offset
+                                # instance['plaintext'] = i.plaintext()
+                                # XOR stuff is not interesting, so skip
+                                # instance['xor_key'] = i.xor_key
+                                instances.append(instance)
 
-                    matched_strings = []
-                    for s in m.strings:
-                        matched_string = {}
-                        matched_string['identifier'] = s.identifier
-                        instances = []
-                        for i in s.instances:
-                            instance = {}
-                            instance['matched_data'] = i.matched_data
-                            instance['matched_length'] = i.matched_length
-                            instance['offset'] = i.offset
-                            # instance['plaintext'] = i.plaintext()
+                            matched_string['instances'] = instances
                             # XOR stuff is not interesting, so skip
-                            # instance['xor_key'] = i.xor_key
-                            instances.append(instance)
+                            # matched_string['is_xor'] = s.is_xor
+                            matched_strings.append(matched_string)
 
-                        matched_string['instances'] = instances
-                        # XOR stuff is not interesting, so skip
-                        # matched_string['is_xor'] = s.is_xor
-                        matched_strings.append(matched_string)
-
-                    match_object['strings'] = matched_strings
-                    matches_cleaned.append(match_object)
-                scan_meta['success'] = True
-                report_queue.put((scan_meta, source_file, meta, matches_cleaned))
-            else:
-                scan_meta['success'] = True
-                report_queue.put((scan_meta, source_file, meta, matches_cleaned))
+                        match_object['strings'] = matched_strings
+                        matches_cleaned.append(match_object)
+                    scan_meta['success'] = True
+                    report_queue.put((scan_meta, source_file, meta, matches_cleaned))
+                else:
+                    scan_meta['success'] = True
+                    report_queue.put((scan_meta, source_file, meta, matches_cleaned))
+        except PermissionError:
+            scan_meta['success'] = False
+            scan_meta['error'] = {'message': 'Permission Error', 'reason': 'permission'}
+            report_queue.put((scan_meta, source_file, meta, []))
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
@@ -578,12 +595,6 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 
     licenses_out_directory = out_directory / 'licenses'
 
-    # create a tree structure for the output results
-    (licenses_out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
-
-    # TODO: validate and clean up the PURL before creating a directory
-    (licenses_out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
-
     # load the JSON metadata, from the same directory
     # as the YARA compiled rules
     json_directory = rules_file.parent
@@ -599,64 +610,26 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     with open(json_directory / 'rules_meta.json') as json_file:
         rules_meta = json.load(json_file)
 
-    # create several queues, depending on the number of processes
-    scan_manager = multiprocessing.Manager()
-
-    scan_queue = scan_manager.Queue(maxsize=0)
-    report_queue = scan_manager.Queue(maxsize=0)
-    process_pool = []
-
-    # Add the processes for the reporting queue.
-    # For scans with many cached results run time is significantly
-    # reduced when there are more reporting queues.
-    for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=report_license, args=(report_queue, input_directory,
-                                                         licenses_out_directory, licenses_meta,
-                                                         rules_meta, purl, cache, verbose))
-        process_pool.append(p)
-
     comments_only = False
 
-    # now walk the input directory, and scan each file. This will later be
-    # turned into a proper multiprocessed version with a queue
-    num_files = 0
-    for directory, subdirectories, files in input_directory.walk():
-        for s in SKIP_DIRECTORIES:
-            try:
-                pos = subdirectories.index(s)
-                del subdirectories[pos]
-            except Exception:
-                pass
-        for f in sorted(files):
-            # add files to the queue, except things that are not files
-            # (pipe, FIFO, etc.). Symbolic links to actual files are
-            # included. Probably these should not be included as such TODO
-            if not (directory / f).is_file():
-                continue
-            scan_queue.put(directory / f)
-            num_files += 1
+    reporting_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose,
+                       'licenses_meta': licenses_meta, 'rules_meta': rules_meta}
+    target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
+                     'cache': cache, 'verbose': verbose}
 
-    for i in range(0, min(jobs, num_files)):
-        p = multiprocessing.Process(target=match_yara,
-                args=(scan_queue, report_queue, str(rules_file),
-                      licenses_out_directory, comments_only, cache, verbose))
-        process_pool.append(p)
+    run_processes(input_directory, licenses_out_directory, match_yara, report_license,
+                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
 
-    for p in process_pool:
-        p.start()
 
-    scan_queue.join()
-    report_queue.join()
+def report_symbols(report_queue, input_directory, result_directory, **kwargs):
+    purl = kwargs.get('purl')
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+    tool_versions = kwargs.get('tool_versions')
 
-    # finally terminate all the processes
-    for p in process_pool:
-        p.terminate()
-
-def report_symbols(report_queue, input_directory, result_directory,
-                   purl, cache, tool_versions, verbose):
     while True:
         # Grab a result from the report queue
-        scan_meta, source_file, meta, matches = report_queue.get()
+        source_file, xgettext, ctags, meta = report_queue.get()
         file_hashes = meta['file_hashes']
         file_sha256 = file_hashes['sha256']
 
@@ -664,12 +637,49 @@ def report_symbols(report_queue, input_directory, result_directory,
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
+        # If the file does not exist, or caching is disabled process all results.
+        if not (cache and report_file.exists()):
+            file_report = {'hashes': file_hashes,
+                            'size': source_file.stat().st_size,
+                            'tool': {'name': 'hayaku',
+                                     'version': HAYAKU_VERSION,
+                                     'dependencies': tool_versions,
+                                    },
+                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                            'ctags': ctags,
+                            'xgettext': xgettext,
+                          }
+
+            # create a directory structure for the output directory if there actually are
+            # results. This directory is named so there aren't potentially
+            # millions of files in a single directory. Create the directories
+            # on demand to save inodes (this might be an issue on some file systems.
+            out_directory.mkdir(exist_ok=True, parents=True)
+
+            # Write results as JSON.
+            with open(report_file, 'w') as outfile:
+                json.dump(file_report, outfile, indent=4)
+
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        rel_path = source_file.relative_to(input_directory)
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
+            pass
         report_queue.task_done()
 
 
-def get_symbols(scan_queue, report_queue, result_directory,
-                      comments_only, cache, verbose):
+def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
     '''Extract symbols from source code files using ctags and xgettext'''
+    comments_only = kwargs.get('comments_only')
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256']
     while True:
@@ -685,30 +695,31 @@ def get_symbols(scan_queue, report_queue, result_directory,
 
         # open the file, compute hashes, guess the programming
         # language and extract symbols
-        with open(source_file, 'rb') as infile:
-            hashes = {}
-            for h in hash_algorithms:
-                hashes[h] = hashlib.new(h)
+        try:
+            with open(source_file, 'rb') as infile:
+                hashes = {}
+                for h in hash_algorithms:
+                    hashes[h] = hashlib.new(h)
 
-            # then read the data and compute various hashes for the file,
-            # so data can be cached for later use
-            file_content = b''
-            bytes_processed = 0
-            scanbytes = bytearray(READ_SIZE)
-            bytes_read = infile.readinto(scanbytes)
-
-            while bytes_read != 0:
-                bytes_processed += bytes_read
-                data = memoryview(scanbytes[:bytes_read])
-                for h in hashes:
-                    hashes[h].update(data)
+                # then read the data and compute various hashes for the file,
+                # so data can be cached for later use
+                file_content = b''
+                bytes_processed = 0
+                scanbytes = bytearray(READ_SIZE)
                 bytes_read = infile.readinto(scanbytes)
-                file_content += data
 
-            hash_results = dict([(algorithm, computed_hash.hexdigest())
-                for algorithm, computed_hash in hashes.items()])
+                while bytes_read != 0:
+                    bytes_processed += bytes_read
+                    data = memoryview(scanbytes[:bytes_read])
+                    for h in hashes:
+                        hashes[h].update(data)
+                    bytes_read = infile.readinto(scanbytes)
+                    file_content += data
 
-            meta['file_hashes'] = hash_results
+                hash_results = dict([(algorithm, computed_hash.hexdigest())
+                    for algorithm, computed_hash in hashes.items()])
+
+                meta['file_hashes'] = hash_results
 
             if cache:
                 # Reuse results instead of rescanning
@@ -716,7 +727,6 @@ def get_symbols(scan_queue, report_queue, result_directory,
                 old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
                 if old_result.exists():
                     scan_meta['success'] = True
-                    #report_queue.put((scan_meta, source_file, meta, []))
                     if verbose:
                         scanning_end = datetime.datetime.now(datetime.UTC)
                         print(f"{scanning_end} Scanning end {source_file}")
@@ -724,7 +734,35 @@ def get_symbols(scan_queue, report_queue, result_directory,
                         sys.stdout.flush()
                     scan_queue.task_done()
                     continue
+        except PermissionError:
+            scan_meta['success'] = False
+            scan_queue.task_done()
+            continue
 
+        xgettext = []
+        ctags = []
+
+        # run ctags including the start/end line number and language, excluding
+        # file-limited visibility, path and pattern (see ctags manpage).
+        # This command returns lines of JSON.
+        p = subprocess.Popen(['ctags', '--output-format=json', '-f', '-', '--fields=+eln-fFP', source_file],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE)
+        (stdout, stderr) = p.communicate()
+
+        if p.returncode == 0 and stdout != b'':
+            lines = stdout.splitlines()
+            for line in lines:
+                try:
+                    ctags_json = json.loads(line)
+                except json.decoder.JSONDecodeError:
+                    continue
+
+                # clean up the JSON a bit
+                del ctags_json['_type']
+                ctags.append(ctags_json)
+
+        report_queue.put((source_file, xgettext, ctags, meta))
         scan_queue.task_done()
 
 @app.command(short_help='Extract symbols (function names, method names, strings, etc.)')
@@ -804,70 +842,24 @@ def extract_symbols(input_directory, out_directory, jobs,
 
     symbols_out_directory = out_directory / 'symbols'
 
-    # create a tree structure for the output results
-    (symbols_out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
+    reporting_kwargs = {'cache': cache, 'purl': purl, 'verbose': verbose,
+                        'tool_versions': tool_versions}
 
-    # TODO: validate and clean up the PURL before creating a directory
-    (symbols_out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
+    target_kwargs = {'comments_only': False, 'cache': cache, 'verbose': verbose}
 
-    # create several queues, depending on the number of processes
-    scan_manager = multiprocessing.Manager()
+    run_processes(input_directory, symbols_out_directory, get_symbols, report_symbols,
+                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
 
-    scan_queue = scan_manager.Queue(maxsize=0)
-    report_queue = scan_manager.Queue(maxsize=0)
-    process_pool = []
 
-    # Add the processes for the reporting queue.
-    # For scans with many cached results run time is significantly
-    # reduced when there are more reporting queues.
-    for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=report_symbols, args=(report_queue, input_directory,
-                                                         symbols_out_directory, purl,
-                                                         cache, tool_versions, verbose))
-        process_pool.append(p)
-
-    comments_only = False
-
-    # now walk the input directory, and scan each file. This will later be
-    # turned into a proper multiprocessed version with a queue
-    num_files = 0
-    for directory, subdirectories, files in input_directory.walk():
-        for s in SKIP_DIRECTORIES:
-            try:
-                pos = subdirectories.index(s)
-                del subdirectories[pos]
-            except Exception:
-                pass
-        for f in sorted(files):
-            # add files to the queue, except things that are not files
-            # (pipe, FIFO, etc.). Symbolic links to actual files are
-            # included. Probably these should not be included as such TODO
-            if not (directory / f).is_file():
-                continue
-            scan_queue.put(directory / f)
-            num_files += 1
-
-    for i in range(0, min(jobs, num_files)):
-        p = multiprocessing.Process(target=get_symbols,
-                args=(scan_queue, report_queue, symbols_out_directory,
-                      comments_only, cache, verbose))
-        process_pool.append(p)
-
-    for p in process_pool:
-        p.start()
-
-    scan_queue.join()
-    report_queue.join()
-
-    # finally terminate all the processes
-    for p in process_pool:
-        p.terminate()
-
-def report_metadata(report_queue, input_directory, result_directory, purl, cache, verbose):
+def report_metadata(report_queue, input_directory, result_directory, **kwargs):
     # Collect versions of several dependencies to record in the scan
     # results, as a low quality environment. This can be used to invalidate
     # results in case there are significant updates to tools (for example
     # that fix errors).
+    cache = kwargs.get('cache')
+    purl = kwargs.get('purl')
+    verbose = kwargs.get('verbose')
+
     tool_versions = {'python': sys.version,
                      'pygments': pygments.__version__,
                      'tlsh': tlsh.__version__,
@@ -926,10 +918,14 @@ def report_metadata(report_queue, input_directory, result_directory, purl, cache
         report_queue.task_done()
 
 
-def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
+def get_metadata(scan_queue, report_queue, result_directory, **kwargs):
     '''Extract symbols from source code files using ctags and xgettext'''
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256', 'sha512', 'sha3_512', 'md5', 'sha1']
+
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+
     while True:
         source_file = scan_queue.get()
         meta = {}
@@ -942,69 +938,72 @@ def get_metadata(scan_queue, report_queue, result_directory, cache, verbose):
 
         # open the file, compute hashes, guess the programming
         # language and extract symbols
-        with open(source_file, 'rb') as infile:
-            hashes = {}
-            for h in hash_algorithms:
-                hashes[h] = hashlib.new(h)
+        try:
+            with open(source_file, 'rb') as infile:
+                hashes = {}
+                for h in hash_algorithms:
+                    hashes[h] = hashlib.new(h)
 
-            # create a TLSH hash. TODO: tlsh doesn't make sense for
-            # things like graphics or audio files.
-            if file_size <= TLSH_MAXIMUM:
-                tlsh_hash = tlsh.Tlsh()
-
-            # then read the data and compute various hashes for the file,
-            # so data can be cached for later use
-            file_content = b''
-            bytes_processed = 0
-            scanbytes = bytearray(READ_SIZE)
-            bytes_read = infile.readinto(scanbytes)
-
-            while bytes_read != 0:
-                bytes_processed += bytes_read
-                data = memoryview(scanbytes[:bytes_read])
-                for h in hashes:
-                    hashes[h].update(data)
+                # create a TLSH hash. TODO: tlsh doesn't make sense for
+                # things like graphics or audio files.
                 if file_size <= TLSH_MAXIMUM:
-                    tlsh_hash.update(data.tobytes())
+                    tlsh_hash = tlsh.Tlsh()
+
+                # then read the data and compute various hashes for the file,
+                # so data can be cached for later use
+                file_content = b''
+                bytes_processed = 0
+                scanbytes = bytearray(READ_SIZE)
                 bytes_read = infile.readinto(scanbytes)
-                file_content += data
 
-            hash_results = dict([(algorithm, computed_hash.hexdigest())
-                for algorithm, computed_hash in hashes.items()])
+                while bytes_read != 0:
+                    bytes_processed += bytes_read
+                    data = memoryview(scanbytes[:bytes_read])
+                    for h in hashes:
+                        hashes[h].update(data)
+                    if file_size <= TLSH_MAXIMUM:
+                        tlsh_hash.update(data.tobytes())
+                    bytes_read = infile.readinto(scanbytes)
+                    file_content += data
 
-            if file_size <= TLSH_MAXIMUM:
+                hash_results = dict([(algorithm, computed_hash.hexdigest())
+                    for algorithm, computed_hash in hashes.items()])
+
+                if file_size <= TLSH_MAXIMUM:
+                    try:
+                        tlsh_hash.final()
+                        hash_results['tlsh'] = tlsh_hash.hexdigest()
+                    except ValueError:
+                        pass
+
+                meta['file_hashes'] = hash_results
+
+                if cache:
+                    # Reuse results instead of rescanning
+                    file_sha256 = hash_results['sha256']
+                    old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+                    if old_result.exists():
+                        report_queue.put((source_file, meta))
+                        if verbose:
+                            scanning_end = datetime.datetime.now(datetime.UTC)
+                            print(f"{scanning_end} Scanning end {source_file}")
+                            print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                            sys.stdout.flush()
+                        scan_queue.task_done()
+                        continue
+
+                programming_language = ''
                 try:
-                    tlsh_hash.final()
-                    hash_results['tlsh'] = tlsh_hash.hexdigest()
-                except ValueError:
+                    programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
+                    programming_language = programming_language.name
+                except pygments.util.ClassNotFound:
                     pass
 
-            meta['file_hashes'] = hash_results
+                meta['programming_language'] = programming_language
 
-            if cache:
-                # Reuse results instead of rescanning
-                file_sha256 = hash_results['sha256']
-                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-                if old_result.exists():
-                    report_queue.put((source_file, meta))
-                    if verbose:
-                        scanning_end = datetime.datetime.now(datetime.UTC)
-                        print(f"{scanning_end} Scanning end {source_file}")
-                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                        sys.stdout.flush()
-                    scan_queue.task_done()
-                    continue
-
-            programming_language = ''
-            try:
-                programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
-                programming_language = programming_language.name
-            except pygments.util.ClassNotFound:
-                pass
-
-            meta['programming_language'] = programming_language
-
-            report_queue.put((source_file, meta))
+                report_queue.put((source_file, meta))
+        except PermissionError:
+            pass
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
@@ -1043,11 +1042,19 @@ def extract_metadata(input_directory, out_directory, jobs,
 
     metadata_out_directory = out_directory / 'metadata'
 
+    reporting_kwargs = target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose}
+
+    run_processes(input_directory, metadata_out_directory, get_metadata, report_metadata,
+                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+
+
+def run_processes(input_directory, out_directory, target, report_target,
+                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs):
     # create a tree structure for the output results
-    (metadata_out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
+    (out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
 
     # TODO: validate and clean up the PURL before creating a directory
-    (metadata_out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
+    (out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
 
     # create several queues, depending on the number of processes
     scan_manager = multiprocessing.Manager()
@@ -1060,13 +1067,14 @@ def extract_metadata(input_directory, out_directory, jobs,
     # For scans with many cached results run time is significantly
     # reduced when there are more reporting queues.
     for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=report_metadata, args=(report_queue, input_directory,
-                                                         metadata_out_directory, purl,
-                                                         cache, verbose))
+        p = multiprocessing.Process(target=report_target, args=(report_queue, input_directory,
+                                                         out_directory), kwargs=reporting_kwargs)
         process_pool.append(p)
 
-    # now walk the input directory, and scan each file. This will later be
-    # turned into a proper multiprocessed version with a queue
+    comments_only = False
+
+    # now walk the input directory, skip unwanted
+    # directories and add files to the queue
     num_files = 0
     for directory, subdirectories, files in input_directory.walk():
         for s in SKIP_DIRECTORIES:
@@ -1085,9 +1093,9 @@ def extract_metadata(input_directory, out_directory, jobs,
             num_files += 1
 
     for i in range(0, min(jobs, num_files)):
-        p = multiprocessing.Process(target=get_metadata,
-                args=(scan_queue, report_queue,
-                      metadata_out_directory, cache, verbose))
+        p = multiprocessing.Process(target=target,
+                args=(scan_queue, report_queue, out_directory),
+                      kwargs=target_kwargs)
         process_pool.append(p)
 
     for p in process_pool:
@@ -1099,6 +1107,7 @@ def extract_metadata(input_directory, out_directory, jobs,
     # finally terminate all the processes
     for p in process_pool:
         p.terminate()
+
 
 if __name__ == "__main__":
     app()
