@@ -1187,6 +1187,7 @@ def parse_file(scan_queue, report_queue, result_directory, **kwargs):
 
     extensions_to_language = {'.c': 'c',
                               '.h': 'c',
+                              '.java': 'java',
                              }
 
     # supported hash algorithms from hashlib
