@@ -1192,12 +1192,13 @@ def parse_file(scan_queue, report_queue, result_directory, **kwargs):
     # might not be reproducible if developers use different extensions
     # for the same file, but in almost all cases it will work.
     extensions_to_language = {'.c': 'c', '.h': 'c',
-                              '.cc': 'cpp',
+                              '.cc': 'cpp', '.hh': 'cpp',
                               '.dts': 'devicetree', '.dtsi': 'devicetree',
                               '.java': 'java',
                               '.js': 'javascript',
                               '.kt': 'kotlin', '.kts': 'kotlin',
                               '.lua': 'lua',
+                              '.php': 'php',
                               '.pl': 'perl', 'pm': 'perl',
                               '.py': 'python',
                              }
