@@ -641,6 +641,7 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 
 
 def report_symbols(report_queue, input_directory, result_directory, **kwargs):
+    '''Write extracted symbols to a JSON output file'''
     purl = kwargs.get('purl')
     cache = kwargs.get('cache')
     verbose = kwargs.get('verbose')
@@ -930,6 +931,7 @@ def extract_symbols(input_directory, out_directory, jobs,
 
 
 def report_metadata(report_queue, input_directory, result_directory, **kwargs):
+    '''Write extracted metadata to a JSON output file'''
     # Collect versions of several dependencies to record in the scan
     # results, as a low quality environment. This can be used to invalidate
     # results in case there are significant updates to tools (for example
@@ -1126,6 +1128,7 @@ def extract_metadata(input_directory, out_directory, jobs,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
 
 def report_parse(report_queue, input_directory, result_directory, **kwargs):
+    '''Write extracted tree-sitter data to a JSON output file'''
     purl = kwargs.get('purl')
     cache = kwargs.get('cache')
     verbose = kwargs.get('verbose')
@@ -1321,6 +1324,7 @@ def parse_files(input_directory, out_directory, jobs,
 
 def run_processes(input_directory, out_directory, target, report_target,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs):
+    '''Create queues and processes and run them'''
     # create a tree structure for the output results
     (out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
 
