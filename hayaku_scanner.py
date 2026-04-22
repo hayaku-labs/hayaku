@@ -1185,9 +1185,20 @@ def parse_file(scan_queue, report_queue, result_directory, **kwargs):
     cache = kwargs.get('cache')
     verbose = kwargs.get('verbose')
 
+    # a mapping of extensions to language. This is perhaps not very
+    # robust as developers can use different extensions, plus it
+    # might not be reproducible if developers use different extensions
+    # for the same file, but in almost all cases it will work.
     extensions_to_language = {'.c': 'c',
                               '.h': 'c',
+                              '.cc': 'cpp',
+                              '.dts': 'devicetree',
+                              '.dtsi': 'devicetree',
                               '.java': 'java',
+                              '.js': 'javascript',
+                              '.kt': 'kotlin',
+                              '.kts': 'kotlin',
+                              '.py': 'python',
                              }
 
     # supported hash algorithms from hashlib
@@ -1252,19 +1263,24 @@ def parse_file(scan_queue, report_queue, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
-        # run tree-sitter
+        # run tree-sitter. This probably needs some more work
+        # to see if recursion into the nodes is needed (example:
+        # comments from ort-application-conventions.gradle.kts )
         if source_file.suffix.lower() in extensions_to_language:
             l = extensions_to_language[source_file.suffix.lower()]
-            language = tree_sitter_language_pack.get_language(l)
-            parser = tree_sitter.Parser(language)
-            with open(source_file, 'rb') as in_file:
-                tree = parser.parse(in_file.read())
-                cursor = tree.walk()
-                for c in cursor.node.children:
-                    parse_result.append({'type': c.type,
-                                         'start': {'row': c.start_point.row, 'column': c.start_point.column},
-                                         'end': {'row': c.end_point.row, 'column': c.end_point.column},})
-                    start = c.start_point
+            try:
+                language = tree_sitter_language_pack.get_language(l)
+                parser = tree_sitter.Parser(language)
+                with open(source_file, 'rb') as in_file:
+                    tree = parser.parse(in_file.read())
+                    cursor = tree.walk()
+                    for c in cursor.node.children:
+                        parse_result.append({'type': c.type,
+                                             'start': {'row': c.start_point.row, 'column': c.start_point.column},
+                                             'end': {'row': c.end_point.row, 'column': c.end_point.column},})
+                        start = c.start_point
+            except tree_sitter_language_pack.LanguageNotFoundError:
+                pass
 
         report_queue.put((source_file, parse_result, meta))
         scan_queue.task_done()
