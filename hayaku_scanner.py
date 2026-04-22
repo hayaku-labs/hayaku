@@ -1131,7 +1131,6 @@ def report_parse(report_queue, input_directory, result_directory, **kwargs):
     verbose = kwargs.get('verbose')
 
     tool_versions = {'python': sys.version,
-                     'yara': yara.__version__,
                     }
 
     while True:
