@@ -20,6 +20,8 @@ import click
 import pygments
 import pygments.lexers
 import tlsh
+import tree_sitter
+import tree_sitter_language_pack
 import yara
 
 HAYAKU_VERSION = "0.1"
@@ -1122,6 +1124,183 @@ def extract_metadata(input_directory, out_directory, jobs,
 
     run_processes(input_directory, metadata_out_directory, get_metadata, report_metadata,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+
+def report_parse(report_queue, input_directory, result_directory, **kwargs):
+    purl = kwargs.get('purl')
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+
+    tool_versions = {'python': sys.version,
+                     'yara': yara.__version__,
+                    }
+
+    while True:
+        # Grab a result from the report queue
+        source_file, parse_result, meta = report_queue.get()
+        file_hashes = meta['file_hashes']
+        file_sha256 = file_hashes['sha256']
+
+        # First check if the file already exists.
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
+
+        # If the file does not exist, or caching is disabled process all results.
+        if not (cache and report_file.exists()):
+            file_report = {'hashes': file_hashes,
+                            'size': source_file.stat().st_size,
+                            'tool': {'name': 'hayaku',
+                                     'version': HAYAKU_VERSION,
+                                     'dependencies': tool_versions,
+                                    },
+                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                            'parse_result': parse_result,
+                          }
+
+            # create a directory structure for the output directory if there actually are
+            # results. This directory is named so there aren't potentially
+            # millions of files in a single directory. Create the directories
+            # on demand to save inodes (this might be an issue on some file systems.
+            out_directory.mkdir(exist_ok=True, parents=True)
+
+            # Write results as JSON.
+            with open(report_file, 'w') as outfile:
+                json.dump(file_report, outfile, indent=4)
+
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        rel_path = source_file.relative_to(input_directory)
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
+            pass
+        report_queue.task_done()
+
+
+def parse_file(scan_queue, report_queue, result_directory, **kwargs):
+    '''Parse a single file with tree-sitter'''
+    cache = kwargs.get('cache')
+    verbose = kwargs.get('verbose')
+
+    extensions_to_language = {'.c': 'c',
+                              '.h': 'c',
+                             }
+
+    # supported hash algorithms from hashlib
+    hash_algorithms = ['sha256']
+    while True:
+        source_file = scan_queue.get()
+        meta = {}
+
+        scan_meta = {}
+
+        parse_result = []
+
+        if verbose:
+            scanning_start = datetime.datetime.now(datetime.UTC)
+            print(f"{scanning_start} Scanning start {source_file}")
+            sys.stdout.flush()
+
+        # open the file, compute hashes, guess the programming
+        # language and extract symbols
+        try:
+            with open(source_file, 'rb') as infile:
+                hashes = {}
+                for h in hash_algorithms:
+                    hashes[h] = hashlib.new(h)
+
+                # then read the data and compute various hashes for the file,
+                # so data can be cached for later use
+                file_content = b''
+                bytes_processed = 0
+                scanbytes = bytearray(READ_SIZE)
+                bytes_read = infile.readinto(scanbytes)
+
+                while bytes_read != 0:
+                    bytes_processed += bytes_read
+                    data = memoryview(scanbytes[:bytes_read])
+                    for h in hashes:
+                        hashes[h].update(data)
+                    bytes_read = infile.readinto(scanbytes)
+                    file_content += data
+
+                hash_results = dict([(algorithm, computed_hash.hexdigest())
+                    for algorithm, computed_hash in hashes.items()])
+
+                meta['file_hashes'] = hash_results
+
+            if cache:
+                # Reuse results instead of rescanning
+                file_sha256 = hash_results['sha256']
+                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+                if old_result.exists():
+                    scan_meta['success'] = True
+                    report_queue.put((source_file, parse_result, meta))
+                    if verbose:
+                        scanning_end = datetime.datetime.now(datetime.UTC)
+                        print(f"{scanning_end} Scanning end {source_file}")
+                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                        sys.stdout.flush()
+                    scan_queue.task_done()
+                    continue
+        except PermissionError:
+            scan_meta['success'] = False
+            scan_queue.task_done()
+            continue
+
+        # run tree-sitter
+        if source_file.suffix.lower() in extensions_to_language:
+            l = extensions_to_language[source_file.suffix.lower()]
+            language = tree_sitter_language_pack.get_language(l)
+            parser = tree_sitter.Parser(language)
+            with open(source_file, 'rb') as in_file:
+                tree = parser.parse(in_file.read())
+                cursor = tree.walk()
+                for c in cursor.node.children:
+                    parse_result.append({'type': c.type,
+                                         'start': {'row': c.start_point.row, 'column': c.start_point.column},
+                                         'end': {'row': c.end_point.row, 'column': c.end_point.column},})
+                    start = c.start_point
+
+        report_queue.put((source_file, parse_result, meta))
+        scan_queue.task_done()
+
+@app.command(short_help='Parse files with tree sitter')
+@click.option('--input-directory', '-i', required=True, help='Code directory to scan',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--out-directory', '-o', required=True, help='Output directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
+              help='Number of jobs running simultaneously')
+@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
+              help='Number of reporting jobs running simultaneously (see README)')
+@click.option('--ignore-list', help='file with paths to ignore (one per line)',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--purl', required=True, help='PURL identifier for the package')
+@click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--verbose', '-v', is_flag=True)
+def parse_files(input_directory, out_directory, jobs,
+         reporting_jobs, ignore_list, purl, cache, verbose):
+    '''Parse files with tree sitter for a single PURL'''
+    # should be a real directory
+    if not input_directory.is_dir():
+        print(f"{input_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    if not out_directory.is_dir():
+        print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
+        sys.exit(1)
+
+    metadata_out_directory = out_directory / 'parse'
+
+    reporting_kwargs = target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose}
+
+    run_processes(input_directory, metadata_out_directory, parse_file, report_parse,
+                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+
 
 
 def run_processes(input_directory, out_directory, target, report_target,
