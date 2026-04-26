@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import datetime
+import fcntl
 import hashlib
 import json
 import multiprocessing
@@ -642,40 +643,14 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 
 def report_symbols(report_queue, input_directory, result_directory, **kwargs):
     '''Write extracted symbols to a JSON output file'''
-    purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
     tool_versions = kwargs.get('tool_versions')
 
     while True:
         # Grab a result from the report queue
         source_file, xgettext, ctags, file_sha256 = report_queue.get()
-
-        # Set the file name
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
-        report_file = out_directory / f'{file_sha256}.json'
-
-        file_report = {'hashes': {'sha256': file_sha256},
-                        'size': source_file.stat().st_size,
-                        'tool': {'name': 'hayaku',
-                                 'version': HAYAKU_VERSION,
-                                 'dependencies': tool_versions,
-                                },
-                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                        'ctags': ctags,
-                        'xgettext': xgettext,
-                      }
-
-        # create a directory structure for the output directory if there actually are
-        # results. This directory is named so there aren't potentially
-        # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems.
-        out_directory.mkdir(exist_ok=True, parents=True)
-
-        # Write results as JSON.
-        with open(report_file, 'w') as outfile:
-            json.dump(file_report, outfile, indent=4)
-
         report_queue.task_done()
+        continue
 
 
 def get_symbols(scan_queue, report_queue, input_directory, result_directory, **kwargs):
@@ -818,6 +793,29 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
                     del ctags_json['_type']
                     ctags.append(ctags_json)
 
+            file_report = {'hashes': {'sha256': file_sha256},
+                            'size': source_file.stat().st_size,
+                            'tool': {'name': 'hayaku',
+                                     'version': HAYAKU_VERSION,
+                                     'dependencies': tool_versions,
+                                    },
+                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                            'ctags': ctags,
+                            'xgettext': xgettext,
+                          }
+
+            # create a directory structure for the output directory if there actually are
+            # results. This directory is named so there aren't potentially
+            # millions of files in a single directory. Create the directories
+            # on demand to save inodes (this might be an issue on some file systems.
+            out_directory.mkdir(exist_ok=True, parents=True)
+
+            # Write results as JSON.
+            with open(report_file, 'w') as outfile:
+                # TODO: test lock sanity
+                fcntl.flock(outfile, fcntl.LOCK_EX)
+                json.dump(file_report, outfile, indent=4)
+
         # symlink the results. These should be relative symlinks so the
         # entire directory can be deployed somewhere else without symlinks
         # breaking.
@@ -830,7 +828,7 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
             pass
 
         # write the file data, if needed
-        if not cached:
+        if False:
             report_queue.put((source_file, xgettext, ctags, file_sha256))
         scan_queue.task_done()
 
@@ -920,8 +918,7 @@ def extract_symbols(input_directory, out_directory, jobs,
 
     symbols_out_directory = out_directory / 'symbols'
 
-    reporting_kwargs = {'cache': cache, 'purl': purl, 'verbose': verbose,
-                        'tool_versions': tool_versions}
+    reporting_kwargs = {'verbose': verbose, 'tool_versions': tool_versions}
 
     target_kwargs = {'comments_only': False, 'cache': cache,
                      'cached_json': cached_json, 'verbose': verbose,
