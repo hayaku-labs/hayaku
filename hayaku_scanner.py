@@ -643,54 +643,38 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 def report_symbols(report_queue, input_directory, result_directory, **kwargs):
     '''Write extracted symbols to a JSON output file'''
     purl = kwargs.get('purl')
-    cache = kwargs.get('cache')
     verbose = kwargs.get('verbose')
     tool_versions = kwargs.get('tool_versions')
 
     while True:
         # Grab a result from the report queue
-        source_file, xgettext, ctags, meta = report_queue.get()
-        file_hashes = meta['file_hashes']
-        file_sha256 = file_hashes['sha256']
+        source_file, xgettext, ctags, file_sha256 = report_queue.get()
 
-        # First check if the file already exists.
+        # Set the file name
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # If the file does not exist, or caching is disabled process all results.
-        if not (cache and report_file.exists()):
-            file_report = {'hashes': file_hashes,
-                            'size': source_file.stat().st_size,
-                            'tool': {'name': 'hayaku',
-                                     'version': HAYAKU_VERSION,
-                                     'dependencies': tool_versions,
-                                    },
-                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                            'ctags': ctags,
-                            'xgettext': xgettext,
-                          }
+        file_report = {'hashes': {'sha256': file_sha256},
+                        'size': source_file.stat().st_size,
+                        'tool': {'name': 'hayaku',
+                                 'version': HAYAKU_VERSION,
+                                 'dependencies': tool_versions,
+                                },
+                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                        'ctags': ctags,
+                        'xgettext': xgettext,
+                      }
 
-            # create a directory structure for the output directory if there actually are
-            # results. This directory is named so there aren't potentially
-            # millions of files in a single directory. Create the directories
-            # on demand to save inodes (this might be an issue on some file systems.
-            out_directory.mkdir(exist_ok=True, parents=True)
+        # create a directory structure for the output directory if there actually are
+        # results. This directory is named so there aren't potentially
+        # millions of files in a single directory. Create the directories
+        # on demand to save inodes (this might be an issue on some file systems.
+        out_directory.mkdir(exist_ok=True, parents=True)
 
-            # Write results as JSON.
-            with open(report_file, 'w') as outfile:
-                json.dump(file_report, outfile, indent=4)
+        # Write results as JSON.
+        with open(report_file, 'w') as outfile:
+            json.dump(file_report, outfile, indent=4)
 
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
-        rel_path = source_file.relative_to(input_directory)
-        if rel_path.parent != '':
-            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
         report_queue.task_done()
 
 
@@ -699,13 +683,12 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
     comments_only = kwargs.get('comments_only')
     cache = kwargs.get('cache')
     cached_json = kwargs.get('cached_json')
+    purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
+    tool_versions = kwargs.get('tool_versions')
 
-    # supported hash algorithms from hashlib
-    hash_algorithms = ['sha256']
     while True:
         source_file = scan_queue.get()
-        meta = {}
 
         scan_meta = {}
 
@@ -714,21 +697,15 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
             print(f"{scanning_start} Scanning start {source_file}")
             sys.stdout.flush()
 
-        xgettext = []
-        ctags = []
-
-        rel_path = str(source_file.relative_to(input_directory))
-        if cache and rel_path in cached_json:
-            file_sha256 = cached_json[rel_path]
-            meta['file_hashes'] = {'sha256': file_sha256}
+        rel_path = source_file.relative_to(input_directory)
+        if cache and str(rel_path) in cached_json:
+            file_sha256 = cached_json[str(rel_path)]
         else:
-            # open the file, compute hashes, guess the programming
-            # language and extract symbols
+            # open the file, compute hashes, and extract symbols
             try:
                 with open(source_file, 'rb') as infile:
                     hashes = {}
-                    for h in hash_algorithms:
-                        hashes[h] = hashlib.new(h)
+                    file_hash = hashlib.new('sha256')
 
                     # then read the data and compute various hashes for the file,
                     # so data can be cached for later use
@@ -740,114 +717,122 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
                     while bytes_read != 0:
                         bytes_processed += bytes_read
                         data = memoryview(scanbytes[:bytes_read])
-                        for h in hashes:
-                            hashes[h].update(data)
+                        file_hash.update(data)
                         bytes_read = infile.readinto(scanbytes)
                         file_content += data
 
-                    hash_results = dict([(algorithm, computed_hash.hexdigest())
-                        for algorithm, computed_hash in hashes.items()])
-
-                    meta['file_hashes'] = hash_results
-                    file_sha256 = hash_results['sha256']
+                    file_sha256 = file_hash.hexdigest()
             except PermissionError:
                 scan_meta['success'] = False
                 scan_queue.task_done()
                 continue
 
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
+
+        cached = False
         if cache:
             # Reuse results instead of rescanning
-            old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-            if old_result.exists():
-                scan_meta['success'] = True
-                report_queue.put((source_file, xgettext, ctags, meta))
-                if verbose:
-                    scanning_end = datetime.datetime.now(datetime.UTC)
-                    print(f"{scanning_end} Scanning end {source_file}")
-                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                    sys.stdout.flush()
-                scan_queue.task_done()
-                continue
+            if report_file.exists():
+                cached = True
 
-        # run xgettext
-        p = subprocess.Popen(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE)
-        (stdout, stderr) = p.communicate()
+        xgettext = []
+        ctags = []
 
-        if p.returncode == 0 and stdout != b'':
-            # process the output of standard out
-            lines = stdout.splitlines()
-            line_numbers = []
-            for line in lines:
-                if line.strip() == b'':
-                    continue
-                if line.startswith(b'#'):
-                    # skip comments, hints, etc.
-                    if line.startswith(b'#') and str(source_file).encode() in line:
-                        line_nr = int(line.decode().rsplit(':')[-1])
-                        line_numbers.append(line_nr)
-                    continue
-                if line.startswith(b'msgstr'):
-                    line_numbers = []
-                    continue
-                try:
-                    decoded_line = line.decode()
+        if not cached:
+            # run xgettext
+            p = subprocess.Popen(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE)
+            (stdout, stderr) = p.communicate()
 
-                    if decoded_line.startswith('msgid '):
-                        msg_id = decoded_line[7:-1]
-                    else:
-                        msg_id = decoded_line[1:-1]
-
-                    # this is a bit of a horrible hack
-                    # https://stackoverflow.com/questions/1885181/how-to-un-escape-a-backslash-escaped-string
+            if p.returncode == 0 and stdout != b'':
+                # process the output of standard out
+                lines = stdout.splitlines()
+                line_numbers = []
+                for line in lines:
+                    if line.strip() == b'':
+                        continue
+                    if line.startswith(b'#'):
+                        # skip comments, hints, etc.
+                        if line.startswith(b'#') and str(source_file).encode() in line:
+                            line_nr = int(line.decode().rsplit(':')[-1])
+                            line_numbers.append(line_nr)
+                        continue
+                    if line.startswith(b'msgstr'):
+                        line_numbers = []
+                        continue
                     try:
-                        msg_id = msg_id.encode('utf-8', 'backslashreplace').decode('unicode-escape')
+                        decoded_line = line.decode()
+
+                        if decoded_line.startswith('msgid '):
+                            msg_id = decoded_line[7:-1]
+                        else:
+                            msg_id = decoded_line[1:-1]
+
+                        # this is a bit of a horrible hack
+                        # https://stackoverflow.com/questions/1885181/how-to-un-escape-a-backslash-escaped-string
+                        try:
+                            msg_id = msg_id.encode('utf-8', 'backslashreplace').decode('unicode-escape')
+                        except:
+                            continue
+
+                        # backslashes should have been replaced now so split on newlines
+                        msg_ids = msg_id.splitlines()
+                        for m in msg_ids:
+                            for rc in REMOVE_CHARACTERS:
+                                if rc in m:
+                                    m = m.translate(REMOVE_CHARACTERS_TABLE)
+
+                            if m == '':
+                                continue
+
+                            # ignore whitespace-only strings
+                            if re.match(r'^\s+$', m) is not None:
+                                continue
+
+                            # record a little bit more meta information
+                            # such as the line the string appears in.
+                            for l in line_numbers:
+                                xgettext.append({'string': m, 'line': l})
                     except:
+                        pass
+
+            # run ctags including the start/end line number and language, excluding
+            # file-limited visibility, path and pattern (see ctags manpage).
+            # This command returns lines of JSON.
+            p = subprocess.Popen(['ctags', '--output-format=json', '-f', '-', '--fields=+eln-fFP', source_file],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE)
+            (stdout, stderr) = p.communicate()
+
+            if p.returncode == 0 and stdout != b'':
+                lines = stdout.splitlines()
+                for line in lines:
+                    try:
+                        ctags_json = json.loads(line)
+                    except json.decoder.JSONDecodeError:
                         continue
 
-                    # backslashes should have been replaced now so split on newlines
-                    msg_ids = msg_id.splitlines()
-                    for m in msg_ids:
-                        for rc in REMOVE_CHARACTERS:
-                            if rc in m:
-                                m = m.translate(REMOVE_CHARACTERS_TABLE)
+                    # clean up the JSON a bit
+                    del ctags_json['_type']
+                    ctags.append(ctags_json)
 
-                        if m == '':
-                            continue
+        # create the symlink
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
+            pass
 
-                        # ignore whitespace-only strings
-                        if re.match(r'^\s+$', m) is not None:
-                            continue
-
-                        # record a little bit more meta information
-                        # such as the line the string appears in.
-                        for l in line_numbers:
-                            xgettext.append({'string': m, 'line': l})
-                except:
-                    pass
-
-        # run ctags including the start/end line number and language, excluding
-        # file-limited visibility, path and pattern (see ctags manpage).
-        # This command returns lines of JSON.
-        p = subprocess.Popen(['ctags', '--output-format=json', '-f', '-', '--fields=+eln-fFP', source_file],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE)
-        (stdout, stderr) = p.communicate()
-
-        if p.returncode == 0 and stdout != b'':
-            lines = stdout.splitlines()
-            for line in lines:
-                try:
-                    ctags_json = json.loads(line)
-                except json.decoder.JSONDecodeError:
-                    continue
-
-                # clean up the JSON a bit
-                del ctags_json['_type']
-                ctags.append(ctags_json)
-
-        report_queue.put((source_file, xgettext, ctags, meta))
+        # write the file data
+        if not cached:
+            report_queue.put((source_file, xgettext, ctags, file_sha256))
         scan_queue.task_done()
 
 @app.command(short_help='Extract symbols (function names, method names, strings, etc.)')
@@ -940,7 +925,8 @@ def extract_symbols(input_directory, out_directory, jobs,
                         'tool_versions': tool_versions}
 
     target_kwargs = {'comments_only': False, 'cache': cache,
-                     'cached_json': cached_json, 'verbose': verbose}
+                     'cached_json': cached_json, 'verbose': verbose,
+                     'tool_versions': tool_versions, 'purl': purl}
 
     run_processes(input_directory, symbols_out_directory, get_symbols, report_symbols,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
