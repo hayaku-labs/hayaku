@@ -1237,7 +1237,6 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
 
                 # then read the data and compute various hashes for the file,
                 # so data can be cached for later use
-                file_content = b''
                 bytes_processed = 0
                 scanbytes = bytearray(READ_SIZE)
                 bytes_read = infile.readinto(scanbytes)
@@ -1248,7 +1247,6 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
                     for h in hashes:
                         hashes[h].update(data)
                     bytes_read = infile.readinto(scanbytes)
-                    file_content += data
 
                 hash_results = dict([(algorithm, computed_hash.hexdigest())
                     for algorithm, computed_hash in hashes.items()])
