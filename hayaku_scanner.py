@@ -1358,7 +1358,7 @@ def run_processes(input_directory, out_directory, target, report_target,
                 del subdirectories[pos]
             except Exception:
                 pass
-        for f in sorted(files):
+        for f in files:
             # add files to the queue, except things that are not files
             # (pipe, FIFO, etc.). Symbolic links to actual files are
             # included. Probably these should not be included as such TODO
