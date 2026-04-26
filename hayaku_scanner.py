@@ -818,7 +818,6 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
                     del ctags_json['_type']
                     ctags.append(ctags_json)
 
-        # create the symlink
         # symlink the results. These should be relative symlinks so the
         # entire directory can be deployed somewhere else without symlinks
         # breaking.
@@ -830,7 +829,7 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
         except FileExistsError:
             pass
 
-        # write the file data
+        # write the file data, if needed
         if not cached:
             report_queue.put((source_file, xgettext, ctags, file_sha256))
         scan_queue.task_done()
