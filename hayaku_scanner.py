@@ -1106,10 +1106,12 @@ def get_metadata(scan_queue, report_queue, result_directory, **kwargs):
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
+@click.option('--json-out/--no-json-out', default=False, show_default=True,
+              help='Write JSON cache result')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--verbose', '-v', is_flag=True)
 def extract_metadata(input_directory, out_directory, jobs,
-         reporting_jobs, ignore_list, purl, cache, verbose):
+         reporting_jobs, ignore_list, purl, json_out, cache, verbose):
     '''Extract metadata for a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -1126,6 +1128,24 @@ def extract_metadata(input_directory, out_directory, jobs,
 
     run_processes(input_directory, metadata_out_directory, get_metadata, report_metadata,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+
+    # Optionally write metadata to a JSON file that can be used as a not so advanced
+    # caching mechanism for some of the scans. A typical use case would be if # extracting
+    # metadata is immediately followed by a license scan or another scan and there is enough
+    # trust that the data hasn't been changed in the mean time.
+    if json_out:
+        json_out_file = metadata_out_directory / 'purls' / f'{purl}.json'
+        with open(json_out_file, 'w') as out_file:
+            name_to_sha256 = {}
+            # walk the result tree, read JSON, store SHA256 for each path name
+            purl_directory = metadata_out_directory / 'purls' / purl
+            for directory, subdirectories, files in purl_directory.walk():
+                for f in sorted(files):
+                    rel_name = (directory / f).relative_to(purl_directory)
+                    with open(directory / f, 'r') as json_file:
+                        scan_json = json.load(json_file)
+                        name_to_sha256[str(rel_name)] = scan_json['hashes']['sha256']
+            json.dump(name_to_sha256, out_file, indent=4)
 
 def report_parse(report_queue, input_directory, result_directory, **kwargs):
     '''Write extracted tree-sitter data to a JSON output file'''
