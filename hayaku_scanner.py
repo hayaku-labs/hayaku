@@ -679,12 +679,10 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
             # open the file, compute hashes, and extract symbols
             try:
                 with open(source_file, 'rb') as infile:
-                    hashes = {}
+                    # then read the data and the SHA256 for the file,
+                    # for use in caching lookups and for correlating
+                    # file results.
                     file_hash = hashlib.new('sha256')
-
-                    # then read the data and compute various hashes for the file,
-                    # so data can be cached for later use
-                    file_content = b''
                     bytes_processed = 0
                     scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
@@ -694,7 +692,6 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
                         data = memoryview(scanbytes[:bytes_read])
                         file_hash.update(data)
                         bytes_read = infile.readinto(scanbytes)
-                        file_content += data
 
                     file_sha256 = file_hash.hexdigest()
             except PermissionError:
