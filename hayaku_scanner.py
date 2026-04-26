@@ -406,7 +406,7 @@ def report_license(report_queue, input_directory, result_directory, **kwargs):
         report_queue.task_done()
 
 
-def match_yara(scan_queue, report_queue, result_directory, **kwargs):
+def match_yara(scan_queue, report_queue, input_directory, result_directory, **kwargs):
     '''Match a single file with YARA rules, after optional filtering'''
     rules_file = kwargs.get('rules_file')
     comments_only = kwargs.get('comments_only')
@@ -694,10 +694,11 @@ def report_symbols(report_queue, input_directory, result_directory, **kwargs):
         report_queue.task_done()
 
 
-def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
+def get_symbols(scan_queue, report_queue, input_directory, result_directory, **kwargs):
     '''Extract symbols from source code files using ctags and xgettext'''
     comments_only = kwargs.get('comments_only')
     cache = kwargs.get('cache')
+    cached_json = kwargs.get('cached_json')
     verbose = kwargs.get('verbose')
 
     # supported hash algorithms from hashlib
@@ -716,52 +717,57 @@ def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
         xgettext = []
         ctags = []
 
-        # open the file, compute hashes, guess the programming
-        # language and extract symbols
-        try:
-            with open(source_file, 'rb') as infile:
-                hashes = {}
-                for h in hash_algorithms:
-                    hashes[h] = hashlib.new(h)
+        rel_path = str(source_file.relative_to(input_directory))
+        if cache and rel_path in cached_json:
+            file_sha256 = cached_json[rel_path]
+            meta['file_hashes'] = {'sha256': file_sha256}
+        else:
+            # open the file, compute hashes, guess the programming
+            # language and extract symbols
+            try:
+                with open(source_file, 'rb') as infile:
+                    hashes = {}
+                    for h in hash_algorithms:
+                        hashes[h] = hashlib.new(h)
 
-                # then read the data and compute various hashes for the file,
-                # so data can be cached for later use
-                file_content = b''
-                bytes_processed = 0
-                scanbytes = bytearray(READ_SIZE)
-                bytes_read = infile.readinto(scanbytes)
-
-                while bytes_read != 0:
-                    bytes_processed += bytes_read
-                    data = memoryview(scanbytes[:bytes_read])
-                    for h in hashes:
-                        hashes[h].update(data)
+                    # then read the data and compute various hashes for the file,
+                    # so data can be cached for later use
+                    file_content = b''
+                    bytes_processed = 0
+                    scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
-                    file_content += data
 
-                hash_results = dict([(algorithm, computed_hash.hexdigest())
-                    for algorithm, computed_hash in hashes.items()])
+                    while bytes_read != 0:
+                        bytes_processed += bytes_read
+                        data = memoryview(scanbytes[:bytes_read])
+                        for h in hashes:
+                            hashes[h].update(data)
+                        bytes_read = infile.readinto(scanbytes)
+                        file_content += data
 
-                meta['file_hashes'] = hash_results
+                    hash_results = dict([(algorithm, computed_hash.hexdigest())
+                        for algorithm, computed_hash in hashes.items()])
 
-            if cache:
-                # Reuse results instead of rescanning
-                file_sha256 = hash_results['sha256']
-                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-                if old_result.exists():
-                    scan_meta['success'] = True
-                    report_queue.put((source_file, xgettext, ctags, meta))
-                    if verbose:
-                        scanning_end = datetime.datetime.now(datetime.UTC)
-                        print(f"{scanning_end} Scanning end {source_file}")
-                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                        sys.stdout.flush()
-                    scan_queue.task_done()
-                    continue
-        except PermissionError:
-            scan_meta['success'] = False
-            scan_queue.task_done()
-            continue
+                    meta['file_hashes'] = hash_results
+                    file_sha256 = hash_results['sha256']
+            except PermissionError:
+                scan_meta['success'] = False
+                scan_queue.task_done()
+                continue
+
+        if cache:
+            # Reuse results instead of rescanning
+            old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+            if old_result.exists():
+                scan_meta['success'] = True
+                report_queue.put((source_file, xgettext, ctags, meta))
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
+                scan_queue.task_done()
+                continue
 
         # run xgettext
         p = subprocess.Popen(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
@@ -857,9 +863,10 @@ def get_symbols(scan_queue, report_queue, result_directory, **kwargs):
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def extract_symbols(input_directory, out_directory, jobs,
-         reporting_jobs, ignore_list, purl, cache, verbose):
+         reporting_jobs, ignore_list, purl, cache, json_out, verbose):
     '''Extract symbols for a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -874,6 +881,14 @@ def extract_symbols(input_directory, out_directory, jobs,
     if shutil.which('ctags') is None:
         print("Required program ctags not found, exiting.", file=sys.stderr)
         sys.exit(1)
+
+    cached_json = {}
+    if json_out and cache:
+        try:
+            cached_json = json.load(json_out)
+        except:
+            print("Invalid cached JSON results, exiting.", file=sys.stderr)
+            sys.exit(1)
 
     try:
         p = subprocess.Popen(['ctags', '--version'], stdin=subprocess.PIPE,
@@ -924,7 +939,8 @@ def extract_symbols(input_directory, out_directory, jobs,
     reporting_kwargs = {'cache': cache, 'purl': purl, 'verbose': verbose,
                         'tool_versions': tool_versions}
 
-    target_kwargs = {'comments_only': False, 'cache': cache, 'verbose': verbose}
+    target_kwargs = {'comments_only': False, 'cache': cache,
+                     'cached_json': cached_json, 'verbose': verbose}
 
     run_processes(input_directory, symbols_out_directory, get_symbols, report_symbols,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
@@ -998,7 +1014,7 @@ def report_metadata(report_queue, input_directory, result_directory, **kwargs):
         report_queue.task_done()
 
 
-def get_metadata(scan_queue, report_queue, result_directory, **kwargs):
+def get_metadata(scan_queue, report_queue, input_directory, result_directory, **kwargs):
     '''Extract symbols from source code files using ctags and xgettext'''
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256', 'sha512', 'sha3_512', 'md5', 'sha1']
@@ -1202,7 +1218,7 @@ def report_parse(report_queue, input_directory, result_directory, **kwargs):
         report_queue.task_done()
 
 
-def parse_file(scan_queue, report_queue, result_directory, **kwargs):
+def parse_file(scan_queue, report_queue, input_directory, result_directory, **kwargs):
     '''Parse a single file with tree-sitter'''
     cache = kwargs.get('cache')
     verbose = kwargs.get('verbose')
@@ -1389,7 +1405,7 @@ def run_processes(input_directory, out_directory, target, report_target,
 
     for i in range(0, min(jobs, num_files)):
         p = multiprocessing.Process(target=target,
-                args=(scan_queue, report_queue, out_directory),
+                args=(scan_queue, report_queue, input_directory, out_directory),
                       kwargs=target_kwargs)
         process_pool.append(p)
 
