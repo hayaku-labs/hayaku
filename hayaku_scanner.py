@@ -1264,9 +1264,17 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
 
     comments_only = False
 
+    for i in range(0, jobs):
+        p = multiprocessing.Process(target=target,
+                args=(scan_queue, input_directory, out_directory),
+                      kwargs=target_kwargs)
+        process_pool.append(p)
+
+    for p in process_pool:
+        p.start()
+
     # now walk the input directory, skip unwanted
     # directories and add files to the queue
-    num_files = 0
     for directory, subdirectories, files in input_directory.walk():
         for s in SKIP_DIRECTORIES:
             try:
@@ -1281,16 +1289,6 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
             if not (directory / f).is_file():
                 continue
             scan_queue.put(directory / f)
-            num_files += 1
-
-    for i in range(0, min(jobs, num_files)):
-        p = multiprocessing.Process(target=target,
-                args=(scan_queue, input_directory, out_directory),
-                      kwargs=target_kwargs)
-        process_pool.append(p)
-
-    for p in process_pool:
-        p.start()
 
     scan_queue.join()
 
