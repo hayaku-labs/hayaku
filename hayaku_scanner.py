@@ -721,14 +721,12 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
         ctags = []
 
         # run xgettext
-        p = subprocess.Popen(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, shell=False)
-        (stdout, stderr) = p.communicate()
+        p = subprocess.run(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
+                            capture_output=True)
 
-        if p.returncode == 0 and stdout != b'':
+        if p.returncode == 0 and p.stdout != b'':
             # process the output of standard out
-            lines = stdout.splitlines()
+            lines = p.stdout.splitlines()
             line_numbers = []
             for line in lines:
                 if line.strip() == b'':
@@ -781,13 +779,11 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
         # run ctags including the start/end line number and language, excluding
         # file-limited visibility, path and pattern (see ctags manpage).
         # This command returns lines of JSON.
-        p = subprocess.Popen(['ctags', '--output-format=json', '-f', '-', '--fields=+eln-fFP', source_file],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, shell=False)
-        (stdout, stderr) = p.communicate()
+        p = subprocess.run(['ctags', '--output-format=json', '-f', '-', '--fields=+eln-fFP', source_file],
+                           capture_output=True)
 
-        if p.returncode == 0 and stdout != b'':
-            lines = stdout.splitlines()
+        if p.returncode == 0 and p.stdout != b'':
+            lines = p.stdout.splitlines()
             for line in lines:
                 try:
                     ctags_json = json.loads(line)
