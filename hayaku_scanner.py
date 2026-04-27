@@ -152,11 +152,10 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
         # breaking.
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
+
+        link_name = result_directory / 'purls' / purl / rel_path
+        if not link_name.exists():
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
 
         if cache:
             # Reuse results instead of rescanning
@@ -672,11 +671,9 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         # breaking.
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
+        link_name = result_directory / 'purls' / purl / rel_path
+        if not link_name.exists():
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
 
         if cache:
             # Reuse results instead of rescanning
@@ -962,11 +959,9 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         # breaking.
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
+        link_name = result_directory / 'purls' / purl / rel_path
+        if not link_name.exists():
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
 
         if cache:
             # Reuse results instead of rescanning
@@ -1153,11 +1148,10 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
         # breaking.
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
+
+        link_name = result_directory / 'purls' / purl / rel_path
+        if not link_name.exists():
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
 
         if cache:
             # Reuse results instead of rescanning
