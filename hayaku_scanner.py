@@ -80,6 +80,22 @@ def app():
 
 def report_license(report_queue, input_directory, result_directory, **kwargs):
     '''Get YARA matches and write results to a file'''
+    while True:
+        # Grab a result from the report queue
+        scan_meta, source_file, file_sha256, matches = report_queue.get()
+        report_queue.task_done()
+
+
+def match_yara(scan_queue, report_queue, input_directory, result_directory, **kwargs):
+    '''Match a single file with YARA rules, after optional filtering'''
+    rules_file = kwargs.get('rules_file')
+    comments_only = kwargs.get('comments_only')
+    cache = kwargs.get('cache')
+    cached_json = kwargs.get('cached_json')
+    purl = kwargs.get('purl')
+    verbose = kwargs.get('verbose')
+    tool_versions = kwargs.get('tool_versions')
+
     # Collect versions of several dependencies to record in the scan
     # results, as a low quality environment. This can be used to invalidate
     # results in case there are significant updates to tools (for example
@@ -90,339 +106,12 @@ def report_license(report_queue, input_directory, result_directory, **kwargs):
 
     licenses_meta = kwargs.get('licenses_meta')
     rules_meta = kwargs.get('rules_meta')
-    purl = kwargs.get('purl')
-    cache = kwargs.get('cache')
-    verbose = kwargs.get('verbose')
-
-    while True:
-        # Grab a result from the report queue
-        scan_meta, source_file, meta, matches = report_queue.get()
-        if not 'file_hashes' in meta:
-            report_queue.task_done()
-            continue
-
-        file_hashes = meta['file_hashes']
-        file_sha256 = file_hashes['sha256']
-
-        # First check if the file already exists.
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
-        report_file = out_directory / f'{file_sha256}.json'
-
-        # If the file does not exist, or caching is disabled process all results.
-        if not (cache and report_file.exists()):
-            # Create a report similar to ScanCode Toolkit
-            # for every single file. See README.md for the differences
-            # with the regular ScanCode Toolkit reports. Every report will
-            # include the type (always 'file'), the file hashes and some
-            # metadata about the scan environment.
-            file_report = {'hashes': file_hashes,
-                            'tool': {'name': 'hayaku',
-                                     'version': HAYAKU_VERSION,
-                                     'dependencies': tool_versions,
-                                     'scancode_git': licenses_meta['git'],
-                                    },
-                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                          }
-
-            if not scan_meta['success']:
-                print(f"Could not process {source_file}: {scan_meta['error']['message']}",
-                      file=sys.stderr)
-                file_report['scan_error'] = scan_meta['error']
-            elif matches:
-                if verbose:
-                    print(f"Match found for {source_file}")
-                    sys.stdout.flush()
-
-                # For successful matches record some more metadata about the rules
-                file_report['token_sequence'] = matches[0]['meta']['sequence']
-                file_report['token_overlap'] = matches[0]['meta']['overlap']
-
-                # As multiple licenses can be found and need to be reported
-                # keep track of whatever was found.
-                license_detections = []
-
-                # Store the location of the first and last bytes of the license
-                # texts found so far. This range will be used to weed out the false
-                # positives.
-                byte_ranges = []
-
-                # Open the file again in binary read only mode and keep a copy.
-                # This is needed to eventually find the line numbers of each of the
-                # licenses that were found and report them.
-                with open(source_file, 'rb') as in_file:
-                    license_buffer = bytearray(source_file.stat().st_size)
-                    in_file.readinto(license_buffer)
-                    license_buffer = license_buffer.lower()
-
-                # Walk the results. Prefer the biggest licenses first (be greedy!).
-                # This works because all the matches are exact matches.
-                for license_match in sorted(matches, key=lambda x: x['meta']['size'], reverse=True):
-                    match_length = license_match['meta']['size']
-                    overlap = license_match['meta']['overlap']
-
-                    # also store a local byte range for the license matches
-                    # to help find if matches are continuous.
-                    local_byte_range = []
-
-                    # Walk all the matched strings to find the earliest match of the first
-                    # string in the license. The strings in the generated YARA rules are sorted,
-                    # but these strings could appear multiple times in a file, or even in the
-                    # same license text, at different offsets. The "required phrases" could appear
-                    # anywhere, so it isn't guaranteed that the reported matches are in the same
-                    # order.
-                    #
-                    # The code below weeds out the false positives by looking to see if the
-                    # offset of each instance of each string that was found is at an offset
-                    # that is already covered by another license text. If it isn't found, then
-                    # the byte range of the match is added to the local byte range for further
-                    # processing.
-                    for s in license_match['strings']:
-                        for inst in s['instances']:
-                            inst_offset = inst['offset']
-                            if not byte_ranges:
-                                # No previous license text was found, so add
-                                # the data to the local byte range.
-                                local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
-                                continue
-
-                            # Check the offset of each instance of the found string to
-                            # the byte ranges. If it can be found skip to the next instance.
-                            found = False
-                            for b in byte_ranges:
-                                if b[0] <= inst_offset <= b[1]:
-                                    # This instance is already covered, so skip it
-                                    found = True
-                                    break
-                            if found:
-                                continue
-                            local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
-
-                    # If no local byte range was found (meaning that every token
-                    # sequence of the license text was covered) then the match
-                    # was a false positive.
-                    if not local_byte_range:
-                        continue
-
-                    # Store the licenses that were detected. This is needed
-                    # in case there are two copies of a license rule, or when
-                    # there are two licenses that significantly overlap, example
-                    # the license in the Ofrak Git repository.
-                    detected = []
-
-                    # Then try to consolidate the byte ranges. This works
-                    # well if there are no matches outside of the expected
-                    # range. If there are, then some extra juggling needs
-                    # to be done, which is non-trivial.
-                    new_byte_range = ()
-                    sorted_local_byte_range = sorted(local_byte_range)
-                    for lb_value in sorted_local_byte_range:
-                        if not new_byte_range:
-                            new_byte_range = lb_value
-                            continue
-
-                        # Scenarios:
-                        #
-                        # 1. the byte range is a continuation of a previous byte range
-                        # 2. the byte range is (partially) overlapping so needs to be merged.
-                        #    An example of this is the required phrases followed by the normal
-                        #    strings. Because the required phrases are matched first they
-                        #    could also appear first in the list.
-                        # 3. the range is non-continuous. Either it is a full license text
-                        #    followed by other data, or it is a false positive.
-                        if lb_value[0] == new_byte_range[1] + (1 - overlap):
-                            # scenario 1
-                            new_byte_range = (new_byte_range[0], lb_value[1])
-                        elif lb_value[0] <= new_byte_range[0] < lb_value[1]:
-                            # scenario 2
-                            if lb_value[1] > new_byte_range[1]:
-                                new_byte_range = (lb_value[0], lb_value[1])
-                            else:
-                                new_byte_range = (lb_value[0], new_byte_range[1])
-                        elif new_byte_range[0] <= lb_value[0] < new_byte_range[1]:
-                            # scenario 2
-                            if lb_value[1] > new_byte_range[1]:
-                                new_byte_range = (new_byte_range[0], lb_value[1])
-                        else:
-                            # scenario 3
-                            # Because the tuples with byte ranges are sorted it
-                            # can never happen that there are gaps. There could
-                            # be multiple instances, so first check if the license
-                            # text so far is a complete license text. If so, add
-                            # it to the list of detected licenses, otherwise skip
-                            # to the next instance.
-                            if new_byte_range:
-                                if (new_byte_range[1] - new_byte_range[0]) == match_length:
-                                    detected.append(new_byte_range)
-                                    byte_ranges.append(new_byte_range)
-                                new_byte_range = lb_value
-
-                    if new_byte_range:
-                        if (new_byte_range[1] - new_byte_range[0]) == match_length:
-                            byte_ranges.append(new_byte_range)
-                            detected.append(new_byte_range)
-                        else:
-                            if not detected:
-                                continue
-
-                    # Now create the actual reports for all the licenses.
-                    # First get the name of the rule that matched
-                    matched_rule = license_match['meta']['original']
-
-                    # search for the license metadata of the matched rule depending on
-                    # the tag recorded in the match. Each rule has an associated tag:
-                    # "from_rule" (created from a ScanCode Toolkit .RULE file) or
-                    # "from_license" (created from a ScanCode Toolkit .LICENSE file)
-                    if 'from_rule' in license_match['tags']:
-                        # Rules need a double lookup: first the key in the rules metadata
-                        # and then the corresponding license information in the license
-                        # JSON metadata.
-                        license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
-
-                        original_rule = f'{matched_rule}.RULE'
-                        rule_url = f"{BASE_URL}/rules/{original_rule}"
-
-                        # Some extra parsing might be needed as in the case of an AND
-                        # or OR there are actually multiple licenses that need to be looked
-                        # up and that need to be AND'ed or OR'ed together back again to
-                        # emulate license_expression_spdx from the ScanCode Toolkit report.
-                        #
-                        # These can be quite difficult, example:
-                        #
-                        # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
-
-                        needs_replacing = False
-                        for r in ['AND', 'OR', 'WITH']:
-                            if r in license_for_rule:
-                                needs_replacing = True
-                                break
-                        if not needs_replacing:
-                            matched_license = licenses_meta['licenses'][license_for_rule]
-                            license_expression_spdx = matched_license['spdx_license_key']
-                        else:
-                            # extract and replace. license_for_rule is a fairly simple key, so
-                            # a simple regular expression can be used to extract it. Then it
-                            # can be used to look up the SDPX license key, which can then be
-                            # inserted, leaving the license_for_rule structure (license order
-                            # and operators) intact. The assumption is that AND, OR, WITH are
-                            # always uppercase and not license keys.
-                            license_keys = re.findall(r'([a-z\d\-\.]+)', license_for_rule)
-                            license_expression_spdx = license_for_rule
-                            for l in license_keys:
-                                matched_license = licenses_meta['licenses'].get(l)
-                                if matched_license:
-                                    license_detected = matched_license['spdx_license_key']
-                                    license_expression_spdx = license_expression_spdx.replace(l, license_detected)
-
-                        # Store file names referenced by the license match, if any, with the license
-                        # detection. Referenced file names only exist for rules, not for licenses.
-                        # A higher level script should merge these license detections.
-                        referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
-                    elif 'from_license' in license_match['tags']:
-                        original_rule = f'{matched_rule}.LICENSE'
-                        rule_url = f"{BASE_URL}/licenses/{original_rule}"
-
-                        matched_license = licenses_meta['licenses'][matched_rule]
-                        license_expression_spdx = matched_license['spdx_license_key']
-
-                    for detected_range in detected:
-                        # create the license detections for the licenses that were found.
-                        license_detection = {}
-                        if 'from_rule' in license_match['tags']:
-                            license_detection['license_expression'] = license_for_rule
-                            if referenced_filenames:
-                                license_detection['referenced'] = referenced_filenames
-                        elif 'from_license' in license_match['tags']:
-                            license_detection['license_expression'] = matched_license['key']
-                        license_detection['license_expression_spdx'] = license_expression_spdx
-
-                        # Now try to find the line number for the match. This is a bit
-                        # trickier, as the input has been "cleaned" and all newlines
-                        # were removed. Although the offset is known (from the detected_range
-                        # data structure) it is most likely not correct because of the removed
-                        # characters. The offset from the match will never be more than the
-                        # actual offset in the file.
-                        #
-                        # For this it is necessary to find the first string that will
-                        # match. The first string can be grabbed from the rule.
-                        for s in license_match['strings']:
-                            if s['identifier'] != '$string1':
-                                continue
-                            for inst in s['instances']:
-                                matched_data = inst['matched_data']
-                                break
-
-                        ofs = license_buffer.find(matched_data, detected_range[0])
-                        if ofs == -1:
-                            # try again, but with a smaller search string
-                            while True:
-                                matched_data = matched_data[:len(matched_data)//2]
-                                ofs = license_buffer.find(matched_data, detected_range[0])
-                                if ofs != -1:
-                                    break
-                                if len(matched_data) == 1:
-                                    break
-                        if ofs != -1:
-                            num_lines = len(license_buffer[:ofs].splitlines())
-                            license_detection['start_line'] = num_lines
-
-                        # store the matched_length in words
-                        license_detection['matched_length'] = license_match['meta']['words']
-
-                        # rule identifier and rule URL
-                        license_detection['rule_identifier'] = original_rule
-                        license_detection['rule_url'] = rule_url
-
-                        # finally add the license detection to the list of license detections
-                        license_detections.append(license_detection)
-
-                try:
-                    file_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
-                except KeyError:
-                    file_report['license_detections'] = license_detections
-                file_report['copyrights'] = []
-                file_report['holders'] = []
-                file_report['authors'] = []
-
-            # create a directory structure for the output directory if there actually are
-            # results. This directory is named so there aren't potentially
-            # millions of files in a single directory. Create the directories
-            # on demand to save inodes (this might be an issue on some file systems.
-            out_directory.mkdir(exist_ok=True, parents=True)
-
-            # Write results as JSON.
-            with open(report_file, 'w') as outfile:
-                json.dump(file_report, outfile, indent=4)
-
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
-        rel_path = source_file.relative_to(input_directory)
-        if rel_path.parent != '':
-            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
-        report_queue.task_done()
-
-
-def match_yara(scan_queue, report_queue, input_directory, result_directory, **kwargs):
-    '''Match a single file with YARA rules, after optional filtering'''
-    rules_file = kwargs.get('rules_file')
-    comments_only = kwargs.get('comments_only')
-    cache = kwargs.get('cache')
-    verbose = kwargs.get('verbose')
-
-    # supported hash algorithms from hashlib
-    hash_algorithms = ['sha256']
 
     # load YARA rules
     rules = yara.load(rules_file)
 
     while True:
         source_file = scan_queue.get()
-        meta = {}
 
         scan_meta = {}
 
@@ -431,143 +120,435 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
             print(f"{scanning_start} Scanning start {source_file}")
             sys.stdout.flush()
 
-        # open the file, compute hashes, guess the programming
-        # language and match with YARA
-        try:
-            with open(source_file, 'rb') as infile:
-                hashes = {}
-                for h in hash_algorithms:
-                    hashes[h] = hashlib.new(h)
+        rel_path = source_file.relative_to(input_directory)
+        if cache and str(rel_path) in cached_json:
+            file_sha256 = cached_json[str(rel_path)]
+        else:
+            # open the file, compute hashes, guess the programming
+            # language and match with YARA
+            try:
+                with open(source_file, 'rb') as infile:
+                    file_hash = hashlib.new('sha256')
 
-                # then read the data and compute various hashes for the file,
-                # so data can be cached for later use
-                file_content = b''
-                bytes_processed = 0
-                scanbytes = bytearray(READ_SIZE)
-                bytes_read = infile.readinto(scanbytes)
-
-                while bytes_read != 0:
-                    bytes_processed += bytes_read
-                    data = memoryview(scanbytes[:bytes_read])
-                    for h in hashes:
-                        hashes[h].update(data)
+                    # then read the data and compute various hashes for the file,
+                    # so data can be cached for later use
+                    file_content = b''
+                    bytes_processed = 0
+                    scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
-                    file_content += data
 
-                hash_results = dict([(algorithm, computed_hash.hexdigest())
-                    for algorithm, computed_hash in hashes.items()])
+                    while bytes_read != 0:
+                        bytes_processed += bytes_read
+                        data = memoryview(scanbytes[:bytes_read])
+                        file_hash.update(data)
+                        bytes_read = infile.readinto(scanbytes)
+                        file_content += data
 
-                meta['file_hashes'] = hash_results
+                    file_sha256 = file_hash.hexdigest()
 
-                if cache:
-                    # Reuse results instead of rescanning
-                    file_sha256 = hash_results['sha256']
-                    old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-                    if old_result.exists():
-                        scan_meta['success'] = True
-                        report_queue.put((scan_meta, source_file, meta, []))
-                        if verbose:
-                            scanning_end = datetime.datetime.now(datetime.UTC)
-                            print(f"{scanning_end} Scanning end {source_file}")
-                            print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                            sys.stdout.flush()
-                        scan_queue.task_done()
-                        continue
+            except PermissionError:
+                scan_meta['success'] = False
+                scan_meta['error'] = {'message': 'Permission Error', 'reason': 'permission'}
+                scan_queue.task_done()
+                continue
 
-                # skip some known extensions, mostly archives
-                if source_file.suffix.lower() in SKIP_EXTENSIONS:
-                    if verbose:
-                        scanning_end = datetime.datetime.now(datetime.UTC)
-                        print(f"{scanning_end} Scanning end {source_file}")
-                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                        sys.stdout.flush()
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
 
-                    scan_meta['success'] = False
-                    scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
-                    report_queue.put((scan_meta, source_file, meta, []))
-                    scan_queue.task_done()
-                    continue
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
+            pass
 
-                # TODO: extract comments from files based on extension
-                # and scan the comments instead as that is the most likely
-                # place where license texts will be found.
-                if comments_only:
-                    pass
+        if cache:
+            # Reuse results instead of rescanning
+            if report_file.exists():
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
+                scan_queue.task_done()
+                continue
 
-                # Clean the content, similar as for the rules.
-                # Not all files are pure UTF-8 but might contain
-                # characters in other charset such as latin-1, so first
-                # decode properly.
-                # example: busybox-1.37.0/modutils/modutils-24.c
-                encoding_successful = False
-                for encoding in ENCODINGS:
-                    try:
-                        tokens = file_content.lower().decode(encoding).split()
-                        encoding_successful = True
-                        content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
-                    except UnicodeDecodeError:
-                        continue
-                    if encoding_successful:
-                        break
+        # skip some known extensions, mostly archives
+        if source_file.suffix.lower() in SKIP_EXTENSIONS:
+            if verbose:
+                scanning_end = datetime.datetime.now(datetime.UTC)
+                print(f"{scanning_end} Scanning end {source_file}")
+                print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                sys.stdout.flush()
 
-                if not encoding_successful:
-                    scan_meta['success'] = False
-                    scan_meta['error'] = {'message': 'decoding failed', 'reason': 'encoding'}
-                    report_queue.put((scan_meta, source_file, meta, []))
-                    scan_queue.task_done()
-                    continue
-
-                try:
-                    matches = rules.match(data=content, timeout=60)
-                except yara.TimeoutError:
-                    scan_meta['success'] = False
-                    scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
-                    report_queue.put((scan_meta, source_file, meta, []))
-                    scan_queue.task_done()
-                    continue
-
-                # YARA match objects cannot be pickled, so first rework to a regular dict
-                # https://github.com/VirusTotal/yara-python/issues/84
-                matches_cleaned = []
-                if matches:
-                    for m in matches:
-                        match_object = {}
-                        match_object['rule'] = m.rule
-                        match_object['namespace'] = m.namespace
-                        match_object['tags'] = m.tags
-                        match_object['meta'] = m.meta
-
-                        matched_strings = []
-                        for s in m.strings:
-                            matched_string = {}
-                            matched_string['identifier'] = s.identifier
-                            instances = []
-                            for i in s.instances:
-                                instance = {}
-                                instance['matched_data'] = i.matched_data
-                                instance['matched_length'] = i.matched_length
-                                instance['offset'] = i.offset
-                                # instance['plaintext'] = i.plaintext()
-                                # XOR stuff is not interesting, so skip
-                                # instance['xor_key'] = i.xor_key
-                                instances.append(instance)
-
-                            matched_string['instances'] = instances
-                            # XOR stuff is not interesting, so skip
-                            # matched_string['is_xor'] = s.is_xor
-                            matched_strings.append(matched_string)
-
-                        match_object['strings'] = matched_strings
-                        matches_cleaned.append(match_object)
-                    scan_meta['success'] = True
-                    report_queue.put((scan_meta, source_file, meta, matches_cleaned))
-                else:
-                    scan_meta['success'] = True
-                    report_queue.put((scan_meta, source_file, meta, matches_cleaned))
-        except PermissionError:
             scan_meta['success'] = False
-            scan_meta['error'] = {'message': 'Permission Error', 'reason': 'permission'}
-            report_queue.put((scan_meta, source_file, meta, []))
+            scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
+            report_queue.put((scan_meta, source_file, file_sha256, []))
+            scan_queue.task_done()
+            continue
+
+        # TODO: extract comments from files based on extension
+        # and scan the comments instead as that is the most likely
+        # place where license texts will be found.
+        if comments_only:
+            pass
+
+        # Clean the content, similar as for the rules.
+        # Not all files are pure UTF-8 but might contain
+        # characters in other charset such as latin-1, so first
+        # decode properly.
+        # example: busybox-1.37.0/modutils/modutils-24.c
+        encoding_successful = False
+        for encoding in ENCODINGS:
+            try:
+                tokens = file_content.lower().decode(encoding).split()
+                encoding_successful = True
+                content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+            except UnicodeDecodeError:
+                continue
+            if encoding_successful:
+                break
+
+        if not encoding_successful:
+            scan_meta['success'] = False
+            scan_meta['error'] = {'message': 'decoding failed', 'reason': 'encoding'}
+            report_queue.put((scan_meta, source_file, file_sha256, []))
+            scan_queue.task_done()
+            continue
+
+        try:
+            matches = rules.match(data=content, timeout=60)
+        except yara.TimeoutError:
+            scan_meta['success'] = False
+            scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
+            report_queue.put((scan_meta, source_file, file_sha256, []))
+            scan_queue.task_done()
+            continue
+
+        # YARA match objects cannot be pickled, so first rework to a regular dict
+        # https://github.com/VirusTotal/yara-python/issues/84
+        matches_cleaned = []
+        if matches:
+            for m in matches:
+                match_object = {}
+                match_object['rule'] = m.rule
+                match_object['namespace'] = m.namespace
+                match_object['tags'] = m.tags
+                match_object['meta'] = m.meta
+
+                matched_strings = []
+                for s in m.strings:
+                    matched_string = {}
+                    matched_string['identifier'] = s.identifier
+                    instances = []
+                    for i in s.instances:
+                        instance = {}
+                        instance['matched_data'] = i.matched_data
+                        instance['matched_length'] = i.matched_length
+                        instance['offset'] = i.offset
+                        # instance['plaintext'] = i.plaintext()
+                        # XOR stuff is not interesting, so skip
+                        # instance['xor_key'] = i.xor_key
+                        instances.append(instance)
+
+                    matched_string['instances'] = instances
+                    # XOR stuff is not interesting, so skip
+                    # matched_string['is_xor'] = s.is_xor
+                    matched_strings.append(matched_string)
+
+                match_object['strings'] = matched_strings
+                matches_cleaned.append(match_object)
+
+        # Create a report similar to ScanCode Toolkit
+        # for every single file. See README.md for the differences
+        # with the regular ScanCode Toolkit reports. Every report will
+        # include the type (always 'file'), the file hashes and some
+        # metadata about the scan environment.
+        file_report = {'hashes': {'sha256': file_sha256},
+                        'tool': {'name': 'hayaku',
+                                 'version': HAYAKU_VERSION,
+                                 'dependencies': tool_versions,
+                                 'scancode_git': licenses_meta['git'],
+                                },
+                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                      }
+
+        #if not scan_meta['success']:
+        #    print(f"Could not process {source_file}: {scan_meta['error']['message']}",
+        #          file=sys.stderr)
+        #    file_report['scan_error'] = scan_meta['error']
+        if matches_cleaned:
+            if verbose:
+                print(f"Match found for {source_file}")
+                sys.stdout.flush()
+
+            # For successful matches record some more metadata about the rules.
+            # As all rules are coming from the same rule set this will be the same
+            # for all the rules.
+            file_report['token_sequence'] = matches_cleaned[0]['meta']['sequence']
+            file_report['token_overlap'] = matches_cleaned[0]['meta']['overlap']
+
+            # As multiple licenses can be found and need to be reported
+            # keep track of whatever was found.
+            license_detections = []
+
+            # Store the location of the first and last bytes of the license
+            # texts found so far. This range will be used to weed out the false
+            # positives.
+            byte_ranges = []
+
+            # Open the file again in binary read only mode and keep a copy.
+            # This is needed to eventually find the line numbers of each of the
+            # licenses that were found and report them.
+            with open(source_file, 'rb') as in_file:
+                license_buffer = bytearray(source_file.stat().st_size)
+                in_file.readinto(license_buffer)
+                license_buffer = license_buffer.lower()
+
+            # Walk the results. Prefer the biggest licenses first (be greedy!).
+            # This works because all the matches are exact matches.
+            for license_match in sorted(matches_cleaned, key=lambda x: x['meta']['size'], reverse=True):
+                match_length = license_match['meta']['size']
+                overlap = license_match['meta']['overlap']
+
+                # also store a local byte range for the license matches
+                # to help find if matches are continuous.
+                local_byte_range = []
+
+                # Walk all the matched strings to find the earliest match of the first
+                # string in the license. The strings in the generated YARA rules are sorted,
+                # but these strings could appear multiple times in a file, or even in the
+                # same license text, at different offsets. The "required phrases" could appear
+                # anywhere, so it isn't guaranteed that the reported matches are in the same
+                # order.
+                #
+                # The code below weeds out the false positives by looking to see if the
+                # offset of each instance of each string that was found is at an offset
+                # that is already covered by another license text. If it isn't found, then
+                # the byte range of the match is added to the local byte range for further
+                # processing.
+                for s in license_match['strings']:
+                    for inst in s['instances']:
+                        inst_offset = inst['offset']
+                        if not byte_ranges:
+                            # No previous license text was found, so add
+                            # the data to the local byte range.
+                            local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+                            continue
+
+                        # Check the offset of each instance of the found string to
+                        # the byte ranges. If it can be found skip to the next instance.
+                        found = False
+                        for b in byte_ranges:
+                            if b[0] <= inst_offset <= b[1]:
+                                # This instance is already covered, so skip it
+                                found = True
+                                break
+                        if found:
+                            continue
+                        local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+
+                # If no local byte range was found (meaning that every token
+                # sequence of the license text was covered) then the match
+                # was a false positive.
+                if not local_byte_range:
+                    continue
+
+                # Store the licenses that were detected. This is needed
+                # in case there are two copies of a license rule, or when
+                # there are two licenses that significantly overlap, example
+                # the license in the Ofrak Git repository.
+                detected = []
+
+                # Then try to consolidate the byte ranges. This works
+                # well if there are no matches outside of the expected
+                # range. If there are, then some extra juggling needs
+                # to be done, which is non-trivial.
+                new_byte_range = ()
+                sorted_local_byte_range = sorted(local_byte_range)
+                for lb_value in sorted_local_byte_range:
+                    if not new_byte_range:
+                        new_byte_range = lb_value
+                        continue
+
+                    # Scenarios:
+                    #
+                    # 1. the byte range is a continuation of a previous byte range
+                    # 2. the byte range is (partially) overlapping so needs to be merged.
+                    #    An example of this is the required phrases followed by the normal
+                    #    strings. Because the required phrases are matched first they
+                    #    could also appear first in the list.
+                    # 3. the range is non-continuous. Either it is a full license text
+                    #    followed by other data, or it is a false positive.
+                    if lb_value[0] == new_byte_range[1] + (1 - overlap):
+                        # scenario 1
+                        new_byte_range = (new_byte_range[0], lb_value[1])
+                    elif lb_value[0] <= new_byte_range[0] < lb_value[1]:
+                        # scenario 2
+                        if lb_value[1] > new_byte_range[1]:
+                            new_byte_range = (lb_value[0], lb_value[1])
+                        else:
+                            new_byte_range = (lb_value[0], new_byte_range[1])
+                    elif new_byte_range[0] <= lb_value[0] < new_byte_range[1]:
+                        # scenario 2
+                        if lb_value[1] > new_byte_range[1]:
+                            new_byte_range = (new_byte_range[0], lb_value[1])
+                    else:
+                        # scenario 3
+                        # Because the tuples with byte ranges are sorted it
+                        # can never happen that there are gaps. There could
+                        # be multiple instances, so first check if the license
+                        # text so far is a complete license text. If so, add
+                        # it to the list of detected licenses, otherwise skip
+                        # to the next instance.
+                        if new_byte_range:
+                            if (new_byte_range[1] - new_byte_range[0]) == match_length:
+                                detected.append(new_byte_range)
+                                byte_ranges.append(new_byte_range)
+                            new_byte_range = lb_value
+
+                if new_byte_range:
+                    if (new_byte_range[1] - new_byte_range[0]) == match_length:
+                        byte_ranges.append(new_byte_range)
+                        detected.append(new_byte_range)
+                    else:
+                        if not detected:
+                            continue
+
+                # Now create the actual reports for all the licenses.
+                # First get the name of the rule that matched
+                matched_rule = license_match['meta']['original']
+
+                # search for the license metadata of the matched rule depending on
+                # the tag recorded in the match. Each rule has an associated tag:
+                # "from_rule" (created from a ScanCode Toolkit .RULE file) or
+                # "from_license" (created from a ScanCode Toolkit .LICENSE file)
+                if 'from_rule' in license_match['tags']:
+                    # Rules need a double lookup: first the key in the rules metadata
+                    # and then the corresponding license information in the license
+                    # JSON metadata.
+                    license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
+
+                    original_rule = f'{matched_rule}.RULE'
+                    rule_url = f"{BASE_URL}/rules/{original_rule}"
+
+                    # Some extra parsing might be needed as in the case of an AND
+                    # or OR there are actually multiple licenses that need to be looked
+                    # up and that need to be AND'ed or OR'ed together back again to
+                    # emulate license_expression_spdx from the ScanCode Toolkit report.
+                    #
+                    # These can be quite difficult, example:
+                    #
+                    # (us-govt-public-domain OR cc0-1.0) AND warranty-disclaimer AND gpl-3.0-plus
+
+                    needs_replacing = False
+                    for r in ['AND', 'OR', 'WITH']:
+                        if r in license_for_rule:
+                            needs_replacing = True
+                            break
+                    if not needs_replacing:
+                        matched_license = licenses_meta['licenses'][license_for_rule]
+                        license_expression_spdx = matched_license['spdx_license_key']
+                    else:
+                        # extract and replace. license_for_rule is a fairly simple key, so
+                        # a simple regular expression can be used to extract it. Then it
+                        # can be used to look up the SDPX license key, which can then be
+                        # inserted, leaving the license_for_rule structure (license order
+                        # and operators) intact. The assumption is that AND, OR, WITH are
+                        # always uppercase and not license keys.
+                        license_keys = re.findall(r'([a-z\d\-\.]+)', license_for_rule)
+                        license_expression_spdx = license_for_rule
+                        for l in license_keys:
+                            matched_license = licenses_meta['licenses'].get(l)
+                            if matched_license:
+                                license_detected = matched_license['spdx_license_key']
+                                license_expression_spdx = license_expression_spdx.replace(l, license_detected)
+
+                    # Store file names referenced by the license match, if any, with the license
+                    # detection. Referenced file names only exist for rules, not for licenses.
+                    # A higher level script should merge these license detections.
+                    referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
+                elif 'from_license' in license_match['tags']:
+                    original_rule = f'{matched_rule}.LICENSE'
+                    rule_url = f"{BASE_URL}/licenses/{original_rule}"
+
+                    matched_license = licenses_meta['licenses'][matched_rule]
+                    license_expression_spdx = matched_license['spdx_license_key']
+
+                for detected_range in detected:
+                    # create the license detections for the licenses that were found.
+                    license_detection = {}
+                    if 'from_rule' in license_match['tags']:
+                        license_detection['license_expression'] = license_for_rule
+                        if referenced_filenames:
+                            license_detection['referenced'] = referenced_filenames
+                    elif 'from_license' in license_match['tags']:
+                        license_detection['license_expression'] = matched_license['key']
+                    license_detection['license_expression_spdx'] = license_expression_spdx
+
+                    # Now try to find the line number for the match. This is a bit
+                    # trickier, as the input has been "cleaned" and all newlines
+                    # were removed. Although the offset is known (from the detected_range
+                    # data structure) it is most likely not correct because of the removed
+                    # characters. The offset from the match will never be more than the
+                    # actual offset in the file.
+                    #
+                    # For this it is necessary to find the first string that will
+                    # match. The first string can be grabbed from the rule.
+                    for s in license_match['strings']:
+                        if s['identifier'] != '$string1':
+                            continue
+                        for inst in s['instances']:
+                            matched_data = inst['matched_data']
+                            break
+
+                    ofs = license_buffer.find(matched_data, detected_range[0])
+                    if ofs == -1:
+                        # try again, but with a smaller search string
+                        while True:
+                            matched_data = matched_data[:len(matched_data)//2]
+                            ofs = license_buffer.find(matched_data, detected_range[0])
+                            if ofs != -1:
+                                break
+                            if len(matched_data) == 1:
+                                break
+                    if ofs != -1:
+                        num_lines = len(license_buffer[:ofs].splitlines())
+                        license_detection['start_line'] = num_lines
+
+                    # store the matched_length in words
+                    license_detection['matched_length'] = license_match['meta']['words']
+
+                    # rule identifier and rule URL
+                    license_detection['rule_identifier'] = original_rule
+                    license_detection['rule_url'] = rule_url
+
+                    # finally add the license detection to the list of license detections
+                    license_detections.append(license_detection)
+
+            try:
+                file_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
+            except KeyError:
+                file_report['license_detections'] = license_detections
+            file_report['copyrights'] = []
+            file_report['holders'] = []
+            file_report['authors'] = []
+
+        # create a directory structure for the output directory if there actually are
+        # results. This directory is named so there aren't potentially
+        # millions of files in a single directory. Create the directories
+        # on demand to save inodes (this might be an issue on some file systems.
+        out_directory.mkdir(exist_ok=True, parents=True)
+
+        # Write results as JSON.
+        with open(report_file, 'w') as outfile:
+            # TODO: test lock sanity
+            fcntl.flock(outfile, fcntl.LOCK_EX)
+            json.dump(file_report, outfile, indent=4)
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
@@ -593,9 +574,10 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def license_scan(input_directory, out_directory, rules_file, jobs,
-         reporting_jobs, ignore_list, purl, cache, verbose):
+         reporting_jobs, ignore_list, purl, cache, json_out, verbose):
     '''License scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -630,12 +612,21 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     with open(json_directory / 'rules_meta.json') as json_file:
         rules_meta = json.load(json_file)
 
+    cached_json = {}
+    if json_out and cache:
+        try:
+            cached_json = json.load(json_out)
+        except:
+            print("Invalid cached JSON results, exiting.", file=sys.stderr)
+            sys.exit(1)
+
     comments_only = False
 
-    reporting_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose,
-                       'licenses_meta': licenses_meta, 'rules_meta': rules_meta}
+    reporting_kwargs = {}
+
     target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
-                     'cache': cache, 'verbose': verbose}
+                     'cache': cache, 'purl': purl, 'verbose': verbose,
+                     'cached_json': cached_json, 'licenses_meta': licenses_meta, 'rules_meta': rules_meta}
 
     run_processes(input_directory, licenses_out_directory, match_yara, report_license,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
@@ -692,7 +683,11 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
 
                     file_sha256 = file_hash.hexdigest()
             except PermissionError:
-                scan_meta['success'] = False
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
                 scan_queue.task_done()
                 continue
 
@@ -1210,6 +1205,11 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
 
                     file_sha256 = file_hash.hexdigest()
             except PermissionError:
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
                 scan_queue.task_done()
                 continue
 
