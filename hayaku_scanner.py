@@ -966,17 +966,6 @@ def report_metadata(report_queue, input_directory, result_directory, **kwargs):
             with open(report_file, 'w') as outfile:
                 json.dump(file_report, outfile, indent=4)
 
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
-        rel_path = source_file.relative_to(input_directory)
-        if rel_path.parent != '':
-            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
         report_queue.task_done()
 
 
@@ -986,6 +975,7 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
     hash_algorithms = ['sha256', 'sha512', 'sha3_512', 'md5', 'sha1']
 
     cache = kwargs.get('cache')
+    purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
 
     while True:
@@ -997,6 +987,8 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
             scanning_start = datetime.datetime.now(datetime.UTC)
             print(f"{scanning_start} Scanning start {source_file}")
             sys.stdout.flush()
+
+        rel_path = source_file.relative_to(input_directory)
 
         # open the file, compute hashes, guess the programming
         # language and extract symbols
@@ -1065,6 +1057,26 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
 
                 report_queue.put((source_file, meta))
         except PermissionError:
+            if verbose:
+                scanning_end = datetime.datetime.now(datetime.UTC)
+                print(f"{scanning_end} Scanning end {source_file}")
+                print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                sys.stdout.flush()
+                scan_queue.task_done()
+            continue
+
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
+
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
             pass
 
         if verbose:
