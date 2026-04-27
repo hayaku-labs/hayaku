@@ -523,13 +523,5 @@ which will print the files that took the longest time to process:
 0:00:16.762826 Scan duration /home/armijn/git/glibc/.git/objects/pack/pack-e3a4b4ba7f753fc6f8b208af61d6545261583569.pack
 ```
 
-# Reporting queues
-
-By default there is only one reporting queue, as calculating the results seems
-to be the most costly part of the program. However, when it is expected that
-there are many cached results (example: a minor version update of the Linux
-kernel) run time of the program can be cut down significantly by adding more
-reporting queues by using the `--reporting-jobs` parameter.
-
 [yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843

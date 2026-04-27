@@ -78,15 +78,7 @@ BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/lic
 def app():
     pass
 
-def report_license(report_queue, input_directory, result_directory, **kwargs):
-    '''Get YARA matches and write results to a file'''
-    while True:
-        # Grab a result from the report queue
-        scan_meta, source_file, file_sha256, matches = report_queue.get()
-        report_queue.task_done()
-
-
-def match_yara(scan_queue, report_queue, input_directory, result_directory, **kwargs):
+def match_yara(scan_queue, input_directory, result_directory, **kwargs):
     '''Match a single file with YARA rules, after optional filtering'''
     rules_file = kwargs.get('rules_file')
     comments_only = kwargs.get('comments_only')
@@ -562,8 +554,6 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
-@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
-              help='Number of reporting jobs running simultaneously (see README)')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
@@ -571,7 +561,7 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
 @click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def license_scan(input_directory, out_directory, rules_file, jobs,
-         reporting_jobs, ignore_list, purl, cache, json_out, verbose):
+         ignore_list, purl, cache, json_out, verbose):
     '''License scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -616,27 +606,15 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 
     comments_only = False
 
-    reporting_kwargs = {}
-
     target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
                      'cache': cache, 'purl': purl, 'verbose': verbose,
                      'cached_json': cached_json, 'licenses_meta': licenses_meta,
                      'rules_meta': rules_meta}
 
-    run_processes(input_directory, licenses_out_directory, match_yara, report_license,
-                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+    run_processes(input_directory, licenses_out_directory, match_yara,
+                  jobs, purl, target_kwargs)
 
-
-def report_symbols(report_queue, input_directory, result_directory, **kwargs):
-    '''Write extracted symbols to a JSON output file'''
-
-    while True:
-        # Grab a result from the report queue
-        source_file, xgettext, ctags, file_sha256 = report_queue.get()
-        report_queue.task_done()
-
-
-def get_symbols(scan_queue, report_queue, input_directory, result_directory, **kwargs):
+def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
     '''Extract symbols from source code files using ctags and xgettext'''
     comments_only = kwargs.get('comments_only')
     cache = kwargs.get('cache')
@@ -815,8 +793,6 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
-@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
-              help='Number of reporting jobs running simultaneously (see README)')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
@@ -824,7 +800,7 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
 @click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def extract_symbols(input_directory, out_directory, jobs,
-         reporting_jobs, ignore_list, purl, cache, json_out, verbose):
+         ignore_list, purl, cache, json_out, verbose):
     '''Extract symbols for a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -891,33 +867,14 @@ def extract_symbols(input_directory, out_directory, jobs,
 
     symbols_out_directory = out_directory / 'symbols'
 
-    reporting_kwargs = {'verbose': verbose, 'tool_versions': tool_versions}
-
     target_kwargs = {'comments_only': False, 'cache': cache,
                      'cached_json': cached_json, 'verbose': verbose,
                      'tool_versions': tool_versions, 'purl': purl}
 
-    run_processes(input_directory, symbols_out_directory, get_symbols, report_symbols,
-                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+    run_processes(input_directory, symbols_out_directory, get_symbols,
+                  jobs, purl, target_kwargs)
 
-
-def report_metadata(report_queue, input_directory, result_directory, **kwargs):
-    '''Write extracted metadata to a JSON output file'''
-
-    while True:
-        # Grab a result from the report queue
-        source_file, meta = report_queue.get()
-        file_hashes = meta['file_hashes']
-        file_sha256 = file_hashes['sha256']
-
-        # First check if the file already exists.
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
-        report_file = out_directory / f'{file_sha256}.json'
-
-        report_queue.task_done()
-
-
-def get_metadata(scan_queue, report_queue, input_directory, result_directory, **kwargs):
+def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
     '''Extract symbols from source code files using ctags and xgettext'''
     # supported hash algorithms from hashlib
     hash_algorithms = ['sha256', 'sha512', 'sha3_512', 'md5', 'sha1']
@@ -1076,8 +1033,6 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
-@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
-              help='Number of reporting jobs running simultaneously (see README)')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
@@ -1086,7 +1041,7 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--verbose', '-v', is_flag=True)
 def extract_metadata(input_directory, out_directory, jobs,
-         reporting_jobs, ignore_list, purl, json_out, cache, verbose):
+         ignore_list, purl, json_out, cache, verbose):
     '''Extract metadata for a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -1099,10 +1054,10 @@ def extract_metadata(input_directory, out_directory, jobs,
 
     metadata_out_directory = out_directory / 'metadata'
 
-    reporting_kwargs = target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose}
+    target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose}
 
-    run_processes(input_directory, metadata_out_directory, get_metadata, report_metadata,
-                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
+    run_processes(input_directory, metadata_out_directory, get_metadata,
+                  jobs, purl, target_kwargs)
 
     # Optionally write metadata to a JSON file that can be used as a not so advanced
     # caching mechanism for some of the scans. A typical use case would be if # extracting
@@ -1114,7 +1069,7 @@ def extract_metadata(input_directory, out_directory, jobs,
             name_to_sha256 = {}
             # walk the result tree, read JSON, store SHA256 for each path name
             purl_directory = metadata_out_directory / 'purls' / purl
-            for directory, subdirectories, files in purl_directory.walk():
+            for directory, _, files in purl_directory.walk():
                 for f in sorted(files):
                     rel_name = (directory / f).relative_to(purl_directory)
                     with open(directory / f, 'r') as json_file:
@@ -1122,15 +1077,7 @@ def extract_metadata(input_directory, out_directory, jobs,
                         name_to_sha256[str(rel_name)] = scan_json['hashes']['sha256']
             json.dump(name_to_sha256, out_file, indent=4)
 
-def report_parse(report_queue, input_directory, result_directory, **kwargs):
-    '''Write extracted tree-sitter data to a JSON output file'''
-    while True:
-        # Grab a result from the report queue
-        source_file, parse_result, file_sha256 = report_queue.get()
-        report_queue.task_done()
-
-
-def parse_file(scan_queue, report_queue, input_directory, result_directory, **kwargs):
+def parse_file(scan_queue, input_directory, result_directory, **kwargs):
     '''Parse a single file with tree-sitter'''
     cache = kwargs.get('cache')
     cached_json = kwargs.get('cached_json')
@@ -1274,16 +1221,13 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
-@click.option('--reporting-jobs', default=1, type=click.IntRange(min=1),
-              help='Number of reporting jobs running simultaneously (see README)')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
-def parse_files(input_directory, out_directory, jobs,
-         reporting_jobs, ignore_list, purl, cache, json_out, verbose):
+def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, json_out, verbose):
     '''Parse files with tree sitter for a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -1304,16 +1248,14 @@ def parse_files(input_directory, out_directory, jobs,
 
     metadata_out_directory = out_directory / 'parse'
 
-    reporting_kwargs = target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose,
-                                         'cached_json': cached_json}
+    target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose, 'cached_json': cached_json}
 
-    run_processes(input_directory, metadata_out_directory, parse_file, report_parse,
-                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
-
+    run_processes(input_directory, metadata_out_directory, parse_file,
+                  jobs, purl, target_kwargs)
 
 
-def run_processes(input_directory, out_directory, target, report_target,
-                  jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs):
+
+def run_processes(input_directory, out_directory, target, jobs, purl, target_kwargs):
     '''Create queues and processes and run them'''
     # create a tree structure for the output results
     (out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
@@ -1325,16 +1267,7 @@ def run_processes(input_directory, out_directory, target, report_target,
     scan_manager = multiprocessing.Manager()
 
     scan_queue = scan_manager.Queue(maxsize=0)
-    report_queue = scan_manager.Queue(maxsize=0)
     process_pool = []
-
-    # Add the processes for the reporting queue.
-    # For scans with many cached results run time is significantly
-    # reduced when there are more reporting queues.
-    for i in range(0, reporting_jobs):
-        p = multiprocessing.Process(target=report_target, args=(report_queue, input_directory,
-                                                         out_directory), kwargs=reporting_kwargs)
-        process_pool.append(p)
 
     comments_only = False
 
@@ -1359,7 +1292,7 @@ def run_processes(input_directory, out_directory, target, report_target,
 
     for i in range(0, min(jobs, num_files)):
         p = multiprocessing.Process(target=target,
-                args=(scan_queue, report_queue, input_directory, out_directory),
+                args=(scan_queue, input_directory, out_directory),
                       kwargs=target_kwargs)
         process_pool.append(p)
 
@@ -1367,7 +1300,6 @@ def run_processes(input_directory, out_directory, target, report_target,
         p.start()
 
     scan_queue.join()
-    report_queue.join()
 
     # finally terminate all the processes
     for p in process_pool:
