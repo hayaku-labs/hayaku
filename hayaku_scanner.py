@@ -860,14 +860,13 @@ def extract_symbols(input_directory, out_directory, jobs,
             sys.exit(1)
 
     try:
-        p = subprocess.Popen(['ctags', '--version'], stdin=subprocess.PIPE,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        (outputmsg, errormsg) = p.communicate()
+        p = subprocess.run(['ctags', '--version'], capture_output=True)
+
         if p.returncode != 0:
             print("Required program ctags cannot be run, exiting.", file=sys.stderr)
             sys.exit(1)
 
-        ctags_re = re.search(rb'Universal Ctags ([\d\.]+)', outputmsg)
+        ctags_re = re.search(rb'Universal Ctags ([\d\.]+)', p.stdout)
         if not ctags_re:
             print("Required program ctags is not Universal Ctags, exiting.", file=sys.stderr)
             sys.exit(1)
@@ -881,15 +880,13 @@ def extract_symbols(input_directory, out_directory, jobs,
         sys.exit(1)
 
     try:
-        p = subprocess.Popen(['xgettext', '-V'], stdin=subprocess.PIPE,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        (outputmsg, errormsg) = p.communicate()
+        p = subprocess.run(['xgettext', '-V'], capture_output=True)
 
         if p.returncode != 0:
             print("Required program xgettext cannot be run, exiting.", file=sys.stderr)
             sys.exit(1)
 
-        xgettext_re = re.search(rb'xgettext \(GNU gettext-tools\) ([\d\.]+)', outputmsg)
+        xgettext_re = re.search(rb'xgettext \(GNU gettext-tools\) ([\d\.]+)', p.stdout)
         if not xgettext_re:
             print("Required program xgettext is not GNU gettext-tools, exiting.", file=sys.stderr)
             sys.exit(1)
