@@ -154,7 +154,7 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists():
+        if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache:
@@ -672,7 +672,7 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists():
+        if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache:
@@ -960,7 +960,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists():
+        if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache:
@@ -1150,7 +1150,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists():
+        if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache:
