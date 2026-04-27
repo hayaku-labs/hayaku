@@ -648,7 +648,6 @@ def report_symbols(report_queue, input_directory, result_directory, **kwargs):
         # Grab a result from the report queue
         source_file, xgettext, ctags, file_sha256 = report_queue.get()
         report_queue.task_done()
-        continue
 
 
 def get_symbols(scan_queue, report_queue, input_directory, result_directory, **kwargs):
@@ -1065,6 +1064,7 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
                 scan_queue.task_done()
             continue
 
+        file_sha256 = hash_results['sha256']
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
@@ -1143,63 +1143,21 @@ def extract_metadata(input_directory, out_directory, jobs,
 
 def report_parse(report_queue, input_directory, result_directory, **kwargs):
     '''Write extracted tree-sitter data to a JSON output file'''
-    purl = kwargs.get('purl')
-    cache = kwargs.get('cache')
-    verbose = kwargs.get('verbose')
-
-    tool_versions = {'python': sys.version,
-                    }
-
     while True:
         # Grab a result from the report queue
-        source_file, parse_result, meta = report_queue.get()
-        file_hashes = meta['file_hashes']
-        file_sha256 = file_hashes['sha256']
-
-        # First check if the file already exists.
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
-        report_file = out_directory / f'{file_sha256}.json'
-
-        # If the file does not exist, or caching is disabled process all results.
-        if not (cache and report_file.exists()):
-            file_report = {'hashes': file_hashes,
-                            'size': source_file.stat().st_size,
-                            'tool': {'name': 'hayaku',
-                                     'version': HAYAKU_VERSION,
-                                     'dependencies': tool_versions,
-                                    },
-                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                            'parse_result': parse_result,
-                          }
-
-            # create a directory structure for the output directory if there actually are
-            # results. This directory is named so there aren't potentially
-            # millions of files in a single directory. Create the directories
-            # on demand to save inodes (this might be an issue on some file systems.
-            out_directory.mkdir(exist_ok=True, parents=True)
-
-            # Write results as JSON.
-            with open(report_file, 'w') as outfile:
-                json.dump(file_report, outfile, indent=4)
-
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
-        rel_path = source_file.relative_to(input_directory)
-        if rel_path.parent != '':
-            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
-        try:
-            link_name = result_directory / 'purls' / purl / rel_path
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-        except FileExistsError:
-            pass
+        source_file, parse_result, file_sha256 = report_queue.get()
         report_queue.task_done()
 
 
 def parse_file(scan_queue, report_queue, input_directory, result_directory, **kwargs):
     '''Parse a single file with tree-sitter'''
     cache = kwargs.get('cache')
+    cached_json = kwargs.get('cached_json')
+    purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
+
+    tool_versions = {'python': sys.version,
+                    }
 
     # a mapping of extensions to language. This is perhaps not very
     # robust as developers can use different extensions, plus it
@@ -1218,12 +1176,8 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
                              }
 
     # supported hash algorithms from hashlib
-    hash_algorithms = ['sha256']
     while True:
         source_file = scan_queue.get()
-        meta = {}
-
-        scan_meta = {}
 
         parse_result = []
 
@@ -1232,50 +1186,57 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
             print(f"{scanning_start} Scanning start {source_file}")
             sys.stdout.flush()
 
-        # open the file, compute hashes, guess the programming
-        # language and extract symbols
-        try:
-            with open(source_file, 'rb') as infile:
-                hashes = {}
-                for h in hash_algorithms:
-                    hashes[h] = hashlib.new(h)
+        rel_path = source_file.relative_to(input_directory)
+        if cache and str(rel_path) in cached_json:
+            file_sha256 = cached_json[str(rel_path)]
+        else:
+            try:
+                # open the file, compute hashes, guess the programming
+                # language and extract symbols
+                with open(source_file, 'rb') as infile:
+                    file_hash = hashlib.new('sha256')
 
-                # then read the data and compute various hashes for the file,
-                # so data can be cached for later use
-                bytes_processed = 0
-                scanbytes = bytearray(READ_SIZE)
-                bytes_read = infile.readinto(scanbytes)
-
-                while bytes_read != 0:
-                    bytes_processed += bytes_read
-                    data = memoryview(scanbytes[:bytes_read])
-                    for h in hashes:
-                        hashes[h].update(data)
+                    # then read the data and compute various hashes for the file,
+                    # so data can be cached for later use
+                    bytes_processed = 0
+                    scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
 
-                hash_results = dict([(algorithm, computed_hash.hexdigest())
-                    for algorithm, computed_hash in hashes.items()])
+                    while bytes_read != 0:
+                        bytes_processed += bytes_read
+                        data = memoryview(scanbytes[:bytes_read])
+                        file_hash.update(data)
+                        bytes_read = infile.readinto(scanbytes)
 
-                meta['file_hashes'] = hash_results
+                    file_sha256 = file_hash.hexdigest()
+            except PermissionError:
+                scan_queue.task_done()
+                continue
 
-            if cache:
-                # Reuse results instead of rescanning
-                file_sha256 = hash_results['sha256']
-                old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-                if old_result.exists():
-                    scan_meta['success'] = True
-                    report_queue.put((source_file, parse_result, meta))
-                    if verbose:
-                        scanning_end = datetime.datetime.now(datetime.UTC)
-                        print(f"{scanning_end} Scanning end {source_file}")
-                        print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                        sys.stdout.flush()
-                    scan_queue.task_done()
-                    continue
-        except PermissionError:
-            scan_meta['success'] = False
-            scan_queue.task_done()
-            continue
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        report_file = out_directory / f'{file_sha256}.json'
+
+        # symlink the results. These should be relative symlinks so the
+        # entire directory can be deployed somewhere else without symlinks
+        # breaking.
+        if rel_path.parent != '':
+            (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
+        try:
+            link_name = result_directory / 'purls' / purl / rel_path
+            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        except FileExistsError:
+            pass
+
+        if cache:
+            # Reuse results instead of rescanning
+            if report_file.exists():
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
+                scan_queue.task_done()
+                continue
 
         # run tree-sitter. This probably needs some more work
         # to see if recursion into the nodes is needed (example:
@@ -1296,7 +1257,28 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
             except tree_sitter_language_pack.LanguageNotFoundError:
                 pass
 
-        report_queue.put((source_file, parse_result, meta))
+        file_report = {'hashes': {'sha256': file_sha256},
+                        'size': source_file.stat().st_size,
+                        'tool': {'name': 'hayaku',
+                                 'version': HAYAKU_VERSION,
+                                 'dependencies': tool_versions,
+                                },
+                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                        'parse_result': parse_result,
+                      }
+
+        # create a directory structure for the output directory if there actually are
+        # results. This directory is named so there aren't potentially
+        # millions of files in a single directory. Create the directories
+        # on demand to save inodes (this might be an issue on some file systems.
+        out_directory.mkdir(exist_ok=True, parents=True)
+
+        # Write results as JSON.
+        with open(report_file, 'w') as outfile:
+            # TODO: test lock sanity
+            fcntl.flock(outfile, fcntl.LOCK_EX)
+            json.dump(file_report, outfile, indent=4)
+
         scan_queue.task_done()
 
 @app.command(short_help='Parse files with tree sitter')
@@ -1312,9 +1294,10 @@ def parse_file(scan_queue, report_queue, input_directory, result_directory, **kw
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def parse_files(input_directory, out_directory, jobs,
-         reporting_jobs, ignore_list, purl, cache, verbose):
+         reporting_jobs, ignore_list, purl, cache, json_out, verbose):
     '''Parse files with tree sitter for a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -1325,9 +1308,18 @@ def parse_files(input_directory, out_directory, jobs,
         print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
+    cached_json = {}
+    if json_out and cache:
+        try:
+            cached_json = json.load(json_out)
+        except:
+            print("Invalid cached JSON results, exiting.", file=sys.stderr)
+            sys.exit(1)
+
     metadata_out_directory = out_directory / 'parse'
 
-    reporting_kwargs = target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose}
+    reporting_kwargs = target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose,
+                                         'cached_json': cached_json}
 
     run_processes(input_directory, metadata_out_directory, parse_file, report_parse,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
