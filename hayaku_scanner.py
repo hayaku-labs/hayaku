@@ -996,20 +996,20 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                                  'dependencies': tool_versions,
                                 },
                         'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                        'programming language': programming_language,
                       }
-
-        # create a directory structure for the output directory if there actually are
-        # results. This directory is named so there aren't potentially
-        # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems.
-        out_directory.mkdir(exist_ok=True, parents=True)
 
         # Record the programming language that pygments thinks the file was
         # written in. This is not perfect as pygments (as currently used)
         # depends on the file extension. As files could have been renamed to
         # use a different extension this data could in fact be a bit
         # non-deterministic.
-        file_report['programming language'] = programming_language
+
+        # create a directory structure for the output directory if there actually are
+        # results. This directory is named so there aren't potentially
+        # millions of files in a single directory. Create the directories
+        # on demand to save inodes (this might be an issue on some file systems.
+        out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
         with open(report_file, 'w') as outfile:
@@ -1103,7 +1103,6 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                               '.py': 'python',
                              }
 
-    # supported hash algorithms from hashlib
     while True:
         source_file = scan_queue.get()
 
