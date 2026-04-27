@@ -903,18 +903,6 @@ def extract_symbols(input_directory, out_directory, jobs,
 
 def report_metadata(report_queue, input_directory, result_directory, **kwargs):
     '''Write extracted metadata to a JSON output file'''
-    # Collect versions of several dependencies to record in the scan
-    # results, as a low quality environment. This can be used to invalidate
-    # results in case there are significant updates to tools (for example
-    # that fix errors).
-    cache = kwargs.get('cache')
-    purl = kwargs.get('purl')
-    verbose = kwargs.get('verbose')
-
-    tool_versions = {'python': sys.version,
-                     'pygments': pygments.__version__,
-                     'tlsh': tlsh.__version__,
-                    }
 
     while True:
         # Grab a result from the report queue
@@ -925,35 +913,6 @@ def report_metadata(report_queue, input_directory, result_directory, **kwargs):
         # First check if the file already exists.
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
-
-        # If the file does not exist, or caching is disabled process all results.
-        if not (cache and report_file.exists()):
-            file_report = {'type': 'file',
-                            'hashes': file_hashes,
-                            'size': source_file.stat().st_size,
-                            'tool': {'name': 'hayaku',
-                                     'version': HAYAKU_VERSION,
-                                     'dependencies': tool_versions,
-                                    },
-                            'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                          }
-
-            # create a directory structure for the output directory if there actually are
-            # results. This directory is named so there aren't potentially
-            # millions of files in a single directory. Create the directories
-            # on demand to save inodes (this might be an issue on some file systems.
-            out_directory.mkdir(exist_ok=True, parents=True)
-
-            # Record the programming language that pygments thinks the file was
-            # written in. This is not perfect as pygments (as currently used)
-            # depends on the file extension. As files could have been renamed to
-            # use a different extension this data could in fact be a bit
-            # non-deterministic.
-            file_report['programming language'] = meta['programming_language']
-
-            # Write results as JSON.
-            with open(report_file, 'w') as outfile:
-                json.dump(file_report, outfile, indent=4)
 
         report_queue.task_done()
 
@@ -967,6 +926,14 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
     purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
 
+    # Collect versions of several dependencies to record in the scan
+    # results, as a low quality environment. This can be used to invalidate
+    # results in case there are significant updates to tools (for example
+    # that fix errors).
+    tool_versions = {'python': sys.version,
+                     'pygments': pygments.__version__,
+                     'tlsh': tlsh.__version__,
+                    }
     while True:
         source_file = scan_queue.get()
         meta = {}
@@ -1020,31 +987,6 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
                         pass
 
                 meta['file_hashes'] = hash_results
-
-                if cache:
-                    # Reuse results instead of rescanning
-                    file_sha256 = hash_results['sha256']
-                    old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-                    if old_result.exists():
-                        report_queue.put((source_file, meta))
-                        if verbose:
-                            scanning_end = datetime.datetime.now(datetime.UTC)
-                            print(f"{scanning_end} Scanning end {source_file}")
-                            print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                            sys.stdout.flush()
-                        scan_queue.task_done()
-                        continue
-
-                programming_language = ''
-                try:
-                    programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
-                    programming_language = programming_language.name
-                except pygments.util.ClassNotFound:
-                    pass
-
-                meta['programming_language'] = programming_language
-
-                report_queue.put((source_file, meta))
         except PermissionError:
             if verbose:
                 scanning_end = datetime.datetime.now(datetime.UTC)
@@ -1068,6 +1010,55 @@ def get_metadata(scan_queue, report_queue, input_directory, result_directory, **
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
         except FileExistsError:
             pass
+
+        if cache:
+            # Reuse results instead of rescanning
+            file_sha256 = hash_results['sha256']
+            old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
+            if old_result.exists():
+                if verbose:
+                    scanning_end = datetime.datetime.now(datetime.UTC)
+                    print(f"{scanning_end} Scanning end {source_file}")
+                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                    sys.stdout.flush()
+                scan_queue.task_done()
+                continue
+
+        programming_language = ''
+        try:
+            programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
+            programming_language = programming_language.name
+        except pygments.util.ClassNotFound:
+            pass
+
+        file_report = {'type': 'file',
+                        'hashes': hash_results,
+                        'size': source_file.stat().st_size,
+                        'tool': {'name': 'hayaku',
+                                 'version': HAYAKU_VERSION,
+                                 'dependencies': tool_versions,
+                                },
+                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                      }
+
+        # create a directory structure for the output directory if there actually are
+        # results. This directory is named so there aren't potentially
+        # millions of files in a single directory. Create the directories
+        # on demand to save inodes (this might be an issue on some file systems.
+        out_directory.mkdir(exist_ok=True, parents=True)
+
+        # Record the programming language that pygments thinks the file was
+        # written in. This is not perfect as pygments (as currently used)
+        # depends on the file extension. As files could have been renamed to
+        # use a different extension this data could in fact be a bit
+        # non-deterministic.
+        file_report['programming language'] = programming_language
+
+        # Write results as JSON.
+        with open(report_file, 'w') as outfile:
+            # TODO: test lock sanity
+            fcntl.flock(outfile, fcntl.LOCK_EX)
+            json.dump(file_report, outfile, indent=4)
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
