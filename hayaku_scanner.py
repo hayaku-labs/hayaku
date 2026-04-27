@@ -187,7 +187,6 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
 
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
-            report_queue.put((scan_meta, source_file, file_sha256, []))
             scan_queue.task_done()
             continue
 
@@ -216,7 +215,6 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
         if not encoding_successful:
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'decoding failed', 'reason': 'encoding'}
-            report_queue.put((scan_meta, source_file, file_sha256, []))
             scan_queue.task_done()
             continue
 
@@ -225,7 +223,6 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
         except yara.TimeoutError:
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
-            report_queue.put((scan_meta, source_file, file_sha256, []))
             scan_queue.task_done()
             continue
 
@@ -301,13 +298,10 @@ def match_yara(scan_queue, report_queue, input_directory, result_directory, **kw
             # positives.
             byte_ranges = []
 
-            # Open the file again in binary read only mode and keep a copy.
-            # This is needed to eventually find the line numbers of each of the
-            # licenses that were found and report them.
-            with open(source_file, 'rb') as in_file:
-                license_buffer = bytearray(source_file.stat().st_size)
-                in_file.readinto(license_buffer)
-                license_buffer = license_buffer.lower()
+            # Use the already read data to find the line numbers of each of the
+            # licenses that were found and report them. As the rules are all lower
+            # case characters the data needs to be converted to lower case first.
+            license_buffer = file_content.lower()
 
             # Walk the results. Prefer the biggest licenses first (be greedy!).
             # This works because all the matches are exact matches.
@@ -626,7 +620,8 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 
     target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
                      'cache': cache, 'purl': purl, 'verbose': verbose,
-                     'cached_json': cached_json, 'licenses_meta': licenses_meta, 'rules_meta': rules_meta}
+                     'cached_json': cached_json, 'licenses_meta': licenses_meta,
+                     'rules_meta': rules_meta}
 
     run_processes(input_directory, licenses_out_directory, match_yara, report_license,
                   jobs, reporting_jobs, purl, target_kwargs, reporting_kwargs)
