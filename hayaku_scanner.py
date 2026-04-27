@@ -723,7 +723,7 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
         # run xgettext
         p = subprocess.Popen(['xgettext', '-a', '-o', '-', '--no-wrap', '--omit-header', source_file],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE)
+                             stderr=subprocess.PIPE, shell=False)
         (stdout, stderr) = p.communicate()
 
         if p.returncode == 0 and stdout != b'':
@@ -783,7 +783,7 @@ def get_symbols(scan_queue, report_queue, input_directory, result_directory, **k
         # This command returns lines of JSON.
         p = subprocess.Popen(['ctags', '--output-format=json', '-f', '-', '--fields=+eln-fFP', source_file],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE)
+                             stderr=subprocess.PIPE, shell=False)
         (stdout, stderr) = p.communicate()
 
         if p.returncode == 0 and stdout != b'':
