@@ -86,7 +86,6 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
     cached_json = kwargs.get('cached_json')
     purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
-    tool_versions = kwargs.get('tool_versions')
 
     # Collect versions of several dependencies to record in the scan
     # results, as a low quality environment. This can be used to invalidate
@@ -526,7 +525,7 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
         # create a directory structure for the output directory if there actually are
         # results. This directory is named so there aren't potentially
         # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems.
+        # on demand to save inodes (this might be an issue on some file systems).
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
@@ -772,7 +771,7 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         # create a directory structure for the output directory if there actually are
         # results. This directory is named so there aren't potentially
         # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems.
+        # on demand to save inodes (this might be an issue on some file systems).
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
@@ -1003,7 +1002,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         # create a directory structure for the output directory if there actually are
         # results. This directory is named so there aren't potentially
         # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems.
+        # on demand to save inodes (this might be an issue on some file systems).
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
@@ -1196,7 +1195,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
         # create a directory structure for the output directory if there actually are
         # results. This directory is named so there aren't potentially
         # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems.
+        # on demand to save inodes (this might be an issue on some file systems).
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
