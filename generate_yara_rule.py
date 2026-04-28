@@ -154,12 +154,15 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
         # remove the top level files
         top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
         top_level_file.unlink(missing_ok=True)
+        top_level_file = rules_output_base_directory / f'clues_{sequence_length}.yara'
+        top_level_file.unlink(missing_ok=True)
         top_level_file = licenses_output_base_directory / f'licenses_{sequence_length}.yara'
         top_level_file.unlink(missing_ok=True)
 
     # store the metadata of the licenses, dump to JSON later
     licenses_meta = {'origin': origin, 'git': git_revision, 'count': 0, 'licenses': {}}
     rules_meta = {'origin': origin, 'git': git_revision, 'count': 0, 'rules': {}}
+    clues_meta = {'origin': origin, 'git': git_revision, 'count': 0, 'clues': {}}
 
     licenses_and_rules = [
         {'extension': '.RULE', 'directory': rule_directory},
@@ -204,10 +207,13 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                     if rule['is_deprecated']:
                         continue
 
+                is_clue = False
+
                 # TODO: skip license clues for now. These should
                 # probably be added back at a later time.
                 if 'is_license_clue' in rule:
                     if rule['is_license_clue']:
+                        is_clue = True
                         continue
 
                 # TODO: skip false positives for now, leave these for ScanCode
@@ -216,7 +222,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                         continue
 
                 if extension == '.RULE':
-                    rules_meta['rules'][pathlib.Path(f).stem] = rule.metadata
+                    if not is_clue:
+                        rules_meta['rules'][pathlib.Path(f).stem] = rule.metadata
+                    else:
+                        clues_meta['clues'][pathlib.Path(f).stem] = rule.metadata
                 elif extension == '.LICENSE':
                     licenses_meta['licenses'][pathlib.Path(f).stem] = rule.metadata
 
@@ -280,8 +289,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                     content = []
 
                     if extension == '.RULE':
-                        rules_output_directory = rules_output_base_directory / str(sequence_length)
-                        top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
+                        if not is_clue:
+                            rules_output_directory = rules_output_base_directory / str(sequence_length)
+                            top_level_file = rules_output_base_directory / f'rules_{sequence_length}.yara'
+                        else:
+                            rules_output_directory = rules_output_base_directory / str(sequence_length)
+                            top_level_file = rules_output_base_directory / f'clues_{sequence_length}.yara'
 
                     elif extension == '.LICENSE':
                         rules_output_directory = licenses_output_base_directory / str(sequence_length)
@@ -332,6 +345,9 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
 
                         if extension == '.LICENSE':
                             meta['key'] = rule.metadata['key']
+
+                        if is_clue:
+                            meta['type'] = 'clue'
 
                         write_file(out_name, required_phrases, content,
                                    meta, rule_name, sequence_length, tags,
