@@ -1,7 +1,7 @@
 rule https_url: url
 {
     meta:
-        description = "Rule for extracting Linux HTTP(S) URLs"
+        description = "Rule for extracting HTTP(S) URLs"
         name = "url"
 
     strings:
