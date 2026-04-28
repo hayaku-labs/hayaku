@@ -7,7 +7,7 @@
 import datetime
 import fcntl
 import hashlib
-import importlib
+import importlib.metadata
 import json
 import multiprocessing
 import pathlib
