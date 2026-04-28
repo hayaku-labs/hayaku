@@ -155,16 +155,14 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
         if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
-        if cache:
-            # Reuse results instead of rescanning
-            if report_file.exists():
-                if verbose:
-                    scanning_end = datetime.datetime.now(datetime.UTC)
-                    print(f"{scanning_end} Scanning end {source_file}")
-                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                    sys.stdout.flush()
-                scan_queue.task_done()
-                continue
+        if cache and report_file.exists():
+            if verbose:
+                scanning_end = datetime.datetime.now(datetime.UTC)
+                print(f"{scanning_end} Scanning end {source_file}")
+                print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                sys.stdout.flush()
+            scan_queue.task_done()
+            continue
 
         # skip some known extensions, mostly archives
         if source_file.suffix.lower() in SKIP_EXTENSIONS:
@@ -668,11 +666,14 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
-        if cache:
-            # Reuse results instead of rescanning
-            if report_file.exists():
-                scan_queue.task_done()
-                continue
+        if cache and report_file.exists():
+            if verbose:
+                scanning_end = datetime.datetime.now(datetime.UTC)
+                print(f"{scanning_end} Scanning end {source_file}")
+                print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                sys.stdout.flush()
+            scan_queue.task_done()
+            continue
 
         xgettext = []
         ctags = []
@@ -959,18 +960,14 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
-        if cache:
-            # Reuse results instead of rescanning
-            file_sha256 = hash_results['sha256']
-            old_result = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / f'{file_sha256}.json'
-            if old_result.exists():
-                if verbose:
-                    scanning_end = datetime.datetime.now(datetime.UTC)
-                    print(f"{scanning_end} Scanning end {source_file}")
-                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                    sys.stdout.flush()
-                scan_queue.task_done()
-                continue
+        if cache and report_file.exists():
+            if verbose:
+                scanning_end = datetime.datetime.now(datetime.UTC)
+                print(f"{scanning_end} Scanning end {source_file}")
+                print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                sys.stdout.flush()
+            scan_queue.task_done()
+            continue
 
         # Record the programming language that pygments thinks the file was
         # written in. This is not perfect as pygments (as currently used)
@@ -1144,16 +1141,14 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
         if not link_name.exists(follow_symlinks=False):
             link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
-        if cache:
-            # Reuse results instead of rescanning
-            if report_file.exists():
-                if verbose:
-                    scanning_end = datetime.datetime.now(datetime.UTC)
-                    print(f"{scanning_end} Scanning end {source_file}")
-                    print(f"{scanning_end-scanning_start} Scan duration {source_file}")
-                    sys.stdout.flush()
-                scan_queue.task_done()
-                continue
+        if cache and report_file.exists():
+            if verbose:
+                scanning_end = datetime.datetime.now(datetime.UTC)
+                print(f"{scanning_end} Scanning end {source_file}")
+                print(f"{scanning_end-scanning_start} Scan duration {source_file}")
+                sys.stdout.flush()
+            scan_queue.task_done()
+            continue
 
         # run tree-sitter. This probably needs some more work
         # to see if recursion into the nodes is needed (example:
