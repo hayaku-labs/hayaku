@@ -99,7 +99,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     licenses_meta = kwargs.get('licenses_meta')
     rules_meta = kwargs.get('rules_meta')
 
-    # load YARA rules
+    # load YARA rules for licenses and rules
     rules = yara.load(rules_file)
 
     while True:
