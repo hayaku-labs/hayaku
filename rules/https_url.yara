@@ -7,8 +7,8 @@ rule https_url: url
     strings:
 
         // does not catch anything but ASCII
-        $string1 = /https?:\/\/[\w\.\d\-]+\/[\w\d,\.\-\/\~@%#\+=\?&]*/
-        $string2 = /https?:\/\/[\w\.\d\-]+/
+        $string1 = /https?:\/\/[\w\.\d\-]+\/[\w\d,\.\-\/\~@%#\+=\?&]*/ nocase ascii fullword
+        $string2 = /https?:\/\/[\w\.\d\-]+/ nocase ascii fullword
 
     condition:
         any of ($string*)
