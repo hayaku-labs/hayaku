@@ -264,11 +264,17 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
 
                 if not rule_content.strip():
                     continue
+
                 required_phrases = set()
                 for c in required_phrases_not_cleaned:
                     content_tokens = c.lower().split()
                     required_content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), content_tokens))).strip()
                     required_phrases.add(required_content)
+
+                if 'referenced_filenames' in rule:
+                    for r in rule['referenced_filenames']:
+                        required_phrases.add(r.lower())
+
                 for sequence_length in sequence_lengths:
                     # store the token sequences
                     content = []
