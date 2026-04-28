@@ -147,9 +147,7 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
+        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
@@ -523,10 +521,7 @@ def match_yara(scan_queue, input_directory, result_directory, **kwargs):
             file_report['holders'] = []
             file_report['authors'] = []
 
-        # create a directory structure for the output directory if there actually are
-        # results. This directory is named so there aren't potentially
-        # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems).
+        # create the output directory
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
@@ -666,9 +661,7 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
+        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
@@ -769,10 +762,7 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
                         'xgettext': xgettext,
                       }
 
-        # create a directory structure for the output directory if there actually are
-        # results. This directory is named so there aren't potentially
-        # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems).
+        # create the output directory
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
@@ -962,9 +952,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
+        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
@@ -984,6 +972,11 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                 scan_queue.task_done()
                 continue
 
+        # Record the programming language that pygments thinks the file was
+        # written in. This is not perfect as pygments (as currently used)
+        # depends on the file extension. As files could have been renamed to
+        # use a different extension this data could in fact be a bit
+        # non-deterministic.
         programming_language = ''
         try:
             programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
@@ -1002,16 +995,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                         'programming language': programming_language,
                       }
 
-        # Record the programming language that pygments thinks the file was
-        # written in. This is not perfect as pygments (as currently used)
-        # depends on the file extension. As files could have been renamed to
-        # use a different extension this data could in fact be a bit
-        # non-deterministic.
-
-        # create a directory structure for the output directory if there actually are
-        # results. This directory is named so there aren't potentially
-        # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems).
+        # create the output directory
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
@@ -1152,9 +1136,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results. These should be relative symlinks so the
-        # entire directory can be deployed somewhere else without symlinks
-        # breaking.
+        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
@@ -1202,10 +1184,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                         'parse_result': parse_result,
                       }
 
-        # create a directory structure for the output directory if there actually are
-        # results. This directory is named so there aren't potentially
-        # millions of files in a single directory. Create the directories
-        # on demand to save inodes (this might be an issue on some file systems).
+        # create the output directory
         out_directory.mkdir(exist_ok=True, parents=True)
 
         # Write results as JSON.
