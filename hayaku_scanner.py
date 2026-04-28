@@ -79,7 +79,7 @@ BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/lic
 def app():
     pass
 
-def match_yara(scan_queue, input_directory, result_directory, **kwargs):
+def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     '''Match a single file with YARA rules, after optional filtering'''
     rules_file = kwargs.get('rules_file')
     comments_only = kwargs.get('comments_only')
@@ -603,7 +603,7 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
                      'cached_json': cached_json, 'licenses_meta': licenses_meta,
                      'rules_meta': rules_meta}
 
-    run_processes(input_directory, licenses_out_directory, match_yara,
+    run_processes(input_directory, licenses_out_directory, extract_license,
                   jobs, purl, target_kwargs)
 
 def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
