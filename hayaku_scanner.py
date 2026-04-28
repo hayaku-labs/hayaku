@@ -7,6 +7,7 @@
 import datetime
 import fcntl
 import hashlib
+import importlib
 import json
 import multiprocessing
 import pathlib
@@ -1087,6 +1088,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
     verbose = kwargs.get('verbose')
 
     tool_versions = {'python': sys.version,
+                     'tree-sitter': importlib.metadata.version('tree_sitter'),
                     }
 
     # a mapping of extensions to language. This is perhaps not very
