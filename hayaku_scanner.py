@@ -912,6 +912,12 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                 if file_size <= TLSH_MAXIMUM:
                     tlsh_hash = tlsh.Tlsh()
 
+                # create a sha1_git hash, see:
+                # https://git-scm.com/book/en/v2/Git-Internals-Git-Objects#_object_storage
+                sha1_git = hashlib.sha1(b'blob ')
+                sha1_git.update(str(file_size).encode())
+                sha1_git.update(b'\0')
+
                 # then read the data and compute various hashes for the file,
                 # so data can be cached for later use
                 file_content = b''
@@ -926,6 +932,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                         hashes[h].update(data)
                     if file_size <= TLSH_MAXIMUM:
                         tlsh_hash.update(data.tobytes())
+                    sha1_git.update(data)
                     bytes_read = infile.readinto(scanbytes)
                     file_content += data
 
@@ -938,6 +945,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                         hash_results['tlsh'] = tlsh_hash.hexdigest()
                     except ValueError:
                         pass
+                hash_results['sha1_git'] = sha1_git.hexdigest()
 
                 meta['file_hashes'] = hash_results
         except PermissionError:
