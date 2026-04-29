@@ -227,9 +227,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
                       }
 
-        # YARA match objects cannot be pickled, so first rework to a regular dict
-        # https://github.com/VirusTotal/yara-python/issues/84
-        matches_cleaned = []
         if matches:
             if verbose:
                 print(f"Match found for {source_file}")
@@ -258,12 +255,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             # Walk the results. Prefer the biggest licenses first (be greedy!).
             # This works because all the matches are exact matches.
             for m in sorted(matches, key=lambda x: x.meta['size'], reverse=True):
-                match_object = {}
-                match_object['rule'] = m.rule
-                match_object['namespace'] = m.namespace
-                match_object['tags'] = m.tags
-                match_object['meta'] = m.meta
-
                 match_length = m.meta['size']
                 overlap = m.meta['overlap']
 
@@ -291,9 +282,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # matched_string['is_xor'] = s.is_xor
                     matched_strings.append(matched_string)
 
-                match_object['strings'] = matched_strings
-                matches_cleaned.append(match_object)
-
                 # Walk all the matched strings to find the earliest match of the first
                 # string in the license. The strings in the generated YARA rules are sorted,
                 # but these strings could appear multiple times in a file, or even in the
@@ -306,13 +294,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # that is already covered by another license text. If it isn't found, then
                 # the byte range of the match is added to the local byte range for further
                 # processing.
-                for s in match_object['strings']:
-                    for inst in s['instances']:
-                        inst_offset = inst['offset']
+                for s in m.strings:
+                    for inst in s.instances:
+                        inst_offset = inst.offset
                         if not byte_ranges:
                             # No previous license text was found, so add
                             # the data to the local byte range.
-                            local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+                            local_byte_range.append((inst_offset, inst_offset + inst.matched_length))
                             continue
 
                         # Check the offset of each instance of the found string to
@@ -325,7 +313,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                 break
                         if found:
                             continue
-                        local_byte_range.append((inst_offset, inst_offset + inst['matched_length']))
+                        local_byte_range.append((inst_offset, inst_offset + inst.matched_length))
 
                 # If no local byte range was found (meaning that every token
                 # sequence of the license text was covered) then the match
@@ -396,13 +384,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
                 # Now create the actual reports for all the licenses.
                 # First get the name of the rule that matched
-                matched_rule = match_object['meta']['original']
+                matched_rule = m.meta['original']
 
                 # search for the license metadata of the matched rule depending on
                 # the tag recorded in the match. Each rule has an associated tag:
                 # "from_rule" (created from a ScanCode Toolkit .RULE file) or
                 # "from_license" (created from a ScanCode Toolkit .LICENSE file)
-                if 'from_rule' in match_object['tags']:
+                if 'from_rule' in m.tags:
                     # Rules need a double lookup: first the key in the rules metadata
                     # and then the corresponding license information in the license
                     # JSON metadata.
@@ -447,7 +435,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # detection. Referenced file names only exist for rules, not for licenses.
                     # A higher level script should merge these license detections.
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
-                elif 'from_license' in match_object['tags']:
+                elif 'from_license' in m.tags:
                     original_rule = f'{matched_rule}.LICENSE'
                     rule_url = f"{BASE_URL}/licenses/{original_rule}"
 
@@ -457,11 +445,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 for detected_range in detected:
                     # create the license detections for the licenses that were found.
                     license_detection = {}
-                    if 'from_rule' in match_object['tags']:
+                    if 'from_rule' in m.tags:
                         license_detection['license_expression'] = license_for_rule
                         if referenced_filenames:
                             license_detection['referenced'] = referenced_filenames
-                    elif 'from_license' in match_object['tags']:
+                    elif 'from_license' in m.tags:
                         license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = license_expression_spdx
 
@@ -474,11 +462,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     #
                     # For this it is necessary to find the first string that will
                     # match. The first string can be grabbed from the rule.
-                    for s in match_object['strings']:
-                        if s['identifier'] != '$string1':
+                    for s in m.strings:
+                        if s.identifier != '$string1':
                             continue
-                        for inst in s['instances']:
-                            matched_data = inst['matched_data']
+                        for inst in s.instances:
+                            matched_data = inst.matched_data
                             break
 
                     ofs = license_buffer.find(matched_data, detected_range[0])
@@ -496,7 +484,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         license_detection['start_line'] = num_lines
 
                     # store the matched_length in words
-                    license_detection['matched_length'] = match_object['meta']['words']
+                    license_detection['matched_length'] = m.meta['words']
 
                     # rule identifier and rule URL
                     license_detection['rule_identifier'] = original_rule
