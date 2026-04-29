@@ -1212,18 +1212,17 @@ def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, 
                   jobs, purl, target_kwargs)
 
 
-
 def run_processes(input_directory, out_directory, target, jobs, purl, target_kwargs):
     '''Create queues and processes and run them'''
     # create a tree structure for the output results
     (out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
 
     # TODO: validate and clean up the PURL before creating a directory
+    # to avoid path traversal attacks.
     (out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
 
-    # create several queues, depending on the number of processes
+    # create a queue, depending on the number of declared processes
     scan_manager = multiprocessing.Manager()
-
     scan_queue = scan_manager.Queue(maxsize=0)
     process_pool = []
 
@@ -1239,7 +1238,8 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
         p.start()
 
     # now walk the input directory, skip unwanted
-    # directories and add files to the queue
+    # directories, add files to the queue and wait
+    # for the threads to finish processing all files
     for directory, subdirectories, files in input_directory.walk():
         for s in SKIP_DIRECTORIES:
             try:
