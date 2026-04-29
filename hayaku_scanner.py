@@ -89,10 +89,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
 
-    # Collect versions of several dependencies to record in the scan
-    # results, as a low quality environment. This can be used to invalidate
-    # results in case there are significant updates to tools (for example
-    # that fix errors).
     tool_versions = {'python': sys.version,
                      'yara': yara.__version__,
                     }
@@ -858,10 +854,6 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
     purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
 
-    # Collect versions of several dependencies to record in the scan
-    # results, as a low quality environment. This can be used to invalidate
-    # results in case there are significant updates to tools (for example
-    # that fix errors).
     tool_versions = {'python': sys.version,
                      'pygments': pygments.__version__,
                      'tlsh': tlsh.__version__,
@@ -878,8 +870,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
 
         rel_path = source_file.relative_to(input_directory)
 
-        # open the file, compute hashes, guess the programming
-        # language and extract symbols
+        # open the file, compute hashes, guess the programming language
         try:
             with open(source_file, 'rb') as infile:
                 hashes = {}
@@ -1092,13 +1083,9 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             file_sha256 = cached_json[str(rel_path)]
         else:
             try:
-                # open the file, compute hashes, guess the programming
-                # language and extract symbols
+                # open the file, compute sha256
                 with open(source_file, 'rb') as infile:
                     file_hash = hashlib.new('sha256')
-
-                    # then read the data and compute various hashes for the file,
-                    # so data can be cached for later use
                     bytes_processed = 0
                     scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
@@ -1152,8 +1139,8 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                     cursor = tree.walk()
                     for c in cursor.node.children:
                         parse_result.append({'type': c.type,
-                                             'start': {'row': c.start_point.row, 'column': c.start_point.column},
-                                             'end': {'row': c.end_point.row, 'column': c.end_point.column},})
+                            'start': {'row': c.start_point.row, 'column': c.start_point.column},
+                            'end': {'row': c.end_point.row, 'column': c.end_point.column},})
                         start = c.start_point
             except tree_sitter_language_pack.LanguageNotFoundError:
                 pass
@@ -1244,9 +1231,8 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
     for p in process_pool:
         p.start()
 
-    # now walk the input directory, skip unwanted
-    # directories, add files to the queue and wait
-    # for the threads to finish processing all files
+    # now walk the input directory, skip unwanted directories, add files to
+    # the queue and wait for the threads to finish processing all files
     for directory, subdirectories, files in input_directory.walk():
         for s in SKIP_DIRECTORIES:
             try:
