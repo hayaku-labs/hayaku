@@ -117,8 +117,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
         if cache and str(rel_path) in cached_json:
             file_sha256 = cached_json[str(rel_path)]
         else:
-            # open the file, compute hashes, guess the programming
-            # language and match with YARA
+            # open the file and compute sha256
             try:
                 with open(source_file, 'rb') as infile:
                     file_hash = hashlib.new('sha256')
@@ -206,6 +205,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
+        # match with YARA
         try:
             matches = rules.match(data=content, timeout=60)
         except yara.TimeoutError:
