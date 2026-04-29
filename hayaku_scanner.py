@@ -1272,6 +1272,7 @@ def cleanup_purl(purl):
     '''Clean up purl components to avoid path traversals'''
     purl = purl.replace('..', '').replace('/./', '/')
     try:
+        packageurl.PackageURL.validate_string(purl)
         parsed_purl = packageurl.PackageURL.from_string(purl)
     except ValueError as e:
         print(f"Invalid PURL: {e}", file=sys.stderr)
