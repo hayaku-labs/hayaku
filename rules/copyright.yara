@@ -1,4 +1,5 @@
-rule copyright_statement_with_year {
+rule copyright_statement_with_year: copyright
+{
     meta:
         description = "Detect copyright with a single year"
 
@@ -12,7 +13,8 @@ rule copyright_statement_with_year {
         any of ($copyright*)
 }
 
-rule copyright_statement_with_year_range {
+rule copyright_statement_with_year_range: copyright
+{
     meta:
         description = "Detect copyright with a year range"
 
