@@ -1,4 +1,5 @@
 click
+packageurl-python
 Pygments
 python-frontmatter
 py-tlsh

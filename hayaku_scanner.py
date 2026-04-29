@@ -19,6 +19,7 @@ import sys
 
 # external dependencies
 import click
+import packageurl
 import pygments
 import pygments.lexers
 import tlsh
@@ -1270,7 +1271,13 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
 def cleanup_purl(purl):
     '''Clean up purl components to avoid path traversals'''
     purl = purl.replace('..', '').replace('/./', '/')
+    try:
+        parsed_purl = packageurl.PackageURL.from_string(purl)
+    except ValueError as e:
+        print(f"Invalid PURL: {e}", file=sys.stderr)
+        sys.exit(1)
     return purl
+
 
 if __name__ == "__main__":
     app()
