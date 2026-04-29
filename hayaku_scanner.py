@@ -312,22 +312,19 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                             continue
                         local_byte_range.append((inst_offset, inst_offset + inst.matched_length))
 
-                # If no local byte range was found (meaning that every token
-                # sequence of the license text was covered) then the match
-                # was a false positive.
+                # If no local byte range was found (meaning that every token sequence
+                # of the license text was covered) then the match was a false positive.
                 if not local_byte_range:
                     continue
 
-                # Store the licenses that were detected. This is needed
-                # in case there are two copies of a license rule, or when
-                # there are two licenses that significantly overlap, example
-                # the license in the Ofrak Git repository.
+                # Store the licenses that were detected. This is needed in case there
+                # are two copies of a license rule, or when there are two licenses that
+                # significantly overlap, example the license in the Ofrak Git repository.
                 detected = []
 
-                # Then try to consolidate the byte ranges. This works
-                # well if there are no matches outside of the expected
-                # range. If there are, then some extra juggling needs
-                # to be done, which is non-trivial.
+                # Then try to consolidate the byte ranges. This works well if there are
+                # no matches outside of the expected range. If there are, then some extra
+                # juggling needs to be done, which is non-trivial.
                 new_byte_range = ()
                 sorted_local_byte_range = sorted(local_byte_range)
                 for lb_value in sorted_local_byte_range:
@@ -359,12 +356,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                             new_byte_range = (new_byte_range[0], lb_value[1])
                     else:
                         # scenario 3
-                        # Because the tuples with byte ranges are sorted it
-                        # can never happen that there are gaps. There could
-                        # be multiple instances, so first check if the license
-                        # text so far is a complete license text. If so, add
-                        # it to the list of detected licenses, otherwise skip
-                        # to the next instance.
+                        # Because the tuples with byte ranges are sorted it can never
+                        # happen that there are gaps. There could be multiple instances,
+                        # so first check if the license text so far is a complete license
+                        # text. If so, add it to the list of detected licenses, otherwise
+                        # skip to the next instance.
                         if new_byte_range:
                             if (new_byte_range[1] - new_byte_range[0]) == match_length:
                                 detected.append(new_byte_range)
@@ -613,9 +609,8 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
             # open the file, compute hashes, and extract symbols
             try:
                 with open(source_file, 'rb') as infile:
-                    # then read the data and the SHA256 for the file,
-                    # for use in caching lookups and for correlating
-                    # file results.
+                    # then read the data and the SHA256 for the file, for use
+                    # in caching lookups and for correlating file results.
                     file_hash = hashlib.new('sha256')
                     bytes_processed = 0
                     scanbytes = bytearray(READ_SIZE)
@@ -947,11 +942,10 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
-        # Record the programming language that pygments thinks the file was
-        # written in. This is not perfect as pygments (as currently used)
-        # depends on the file extension. As files could have been renamed to
-        # use a different extension this data could in fact be a bit
-        # non-deterministic.
+        # Record the programming language that pygments thinks the file was written
+        # in. This is not perfect as pygments (as currently used) depends on the file
+        # extension. As files could have been renamed to use a different extension
+        # this data could in fact be a bit non-deterministic.
         programming_language = ''
         try:
             programming_language = pygments.lexers.guess_lexer_for_filename(source_file, file_content[:1000])
@@ -1052,10 +1046,9 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                      'tree-sitter': importlib.metadata.version('tree_sitter'),
                     }
 
-    # a mapping of extensions to language. This is perhaps not very
-    # robust as developers can use different extensions, plus it
-    # might not be reproducible if developers use different extensions
-    # for the same file, but in almost all cases it will work.
+    # a mapping of extensions to language. This is perhaps not very robust as developers
+    # can use different extensions, plus it might not be reproducible if developers use
+    # different extensions for the same file, but in almost all cases it will work.
     extensions_to_language = {'.c': 'c', '.h': 'c',
                               '.cc': 'cpp', '.hh': 'cpp',
                               '.dts': 'devicetree', '.dtsi': 'devicetree',
@@ -1126,9 +1119,8 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
-        # run tree-sitter. This probably needs some more work
-        # to see if recursion into the nodes is needed (example:
-        # comments from ort-application-conventions.gradle.kts )
+        # run tree-sitter. This probably needs some more work to see if recursion into the
+        # nodes is needed (example: comments from ort-application-conventions.gradle.kts )
         if source_file.suffix.lower() in extensions_to_language:
             l = extensions_to_language[source_file.suffix.lower()]
             try:
