@@ -213,16 +213,63 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
+        # Create a report similar to ScanCode Toolkit
+        # for every single file. See README.md for the differences
+        # with the regular ScanCode Toolkit reports. Every report will
+        # include the type (always 'file'), the file hashes and some
+        # metadata about the scan environment.
+        file_report = {'hashes': {'sha256': file_sha256},
+                        'tool': {'name': 'hayaku',
+                                 'version': HAYAKU_VERSION,
+                                 'dependencies': tool_versions,
+                                 'scancode_git': licenses_meta['git'],
+                                },
+                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
+                      }
+
         # YARA match objects cannot be pickled, so first rework to a regular dict
         # https://github.com/VirusTotal/yara-python/issues/84
         matches_cleaned = []
         if matches:
-            for m in matches:
+            if verbose:
+                print(f"Match found for {source_file}")
+                sys.stdout.flush()
+
+            # For successful matches record some more metadata about the rules.
+            # As all rules are coming from the same rule set this will be the same
+            # for all the rules.
+            file_report['token_sequence'] = matches[0].meta['sequence']
+            file_report['token_overlap'] = matches[0].meta['overlap']
+
+            # As multiple licenses can be found and need to be reported
+            # keep track of whatever was found.
+            license_detections = []
+
+            # Store the location of the first and last bytes of the license
+            # texts found so far. This range will be used to weed out the false
+            # positives.
+            byte_ranges = []
+
+            # Use the already read data to find the line numbers of each of the
+            # licenses that were found and report them. As the rules are all lower
+            # case characters the data needs to be converted to lower case first.
+            license_buffer = file_content.lower()
+
+            # Walk the results. Prefer the biggest licenses first (be greedy!).
+            # This works because all the matches are exact matches.
+            for m in sorted(matches, key=lambda x: x.meta['size'], reverse=True):
                 match_object = {}
                 match_object['rule'] = m.rule
                 match_object['namespace'] = m.namespace
                 match_object['tags'] = m.tags
                 match_object['meta'] = m.meta
+
+                match_length = m.meta['size']
+                overlap = m.meta['overlap']
+
+                # also store a local byte range for the license matches
+                # to help find if matches are continuous.
+                local_byte_range = []
 
                 matched_strings = []
                 for s in m.strings:
@@ -247,59 +294,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 match_object['strings'] = matched_strings
                 matches_cleaned.append(match_object)
 
-        # Create a report similar to ScanCode Toolkit
-        # for every single file. See README.md for the differences
-        # with the regular ScanCode Toolkit reports. Every report will
-        # include the type (always 'file'), the file hashes and some
-        # metadata about the scan environment.
-        file_report = {'hashes': {'sha256': file_sha256},
-                        'tool': {'name': 'hayaku',
-                                 'version': HAYAKU_VERSION,
-                                 'dependencies': tool_versions,
-                                 'scancode_git': licenses_meta['git'],
-                                },
-                        'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                      }
-
-        #if not scan_meta['success']:
-        #    print(f"Could not process {source_file}: {scan_meta['error']['message']}",
-        #          file=sys.stderr)
-        #    file_report['scan_error'] = scan_meta['error']
-        if matches_cleaned:
-            if verbose:
-                print(f"Match found for {source_file}")
-                sys.stdout.flush()
-
-            # For successful matches record some more metadata about the rules.
-            # As all rules are coming from the same rule set this will be the same
-            # for all the rules.
-            file_report['token_sequence'] = matches_cleaned[0]['meta']['sequence']
-            file_report['token_overlap'] = matches_cleaned[0]['meta']['overlap']
-
-            # As multiple licenses can be found and need to be reported
-            # keep track of whatever was found.
-            license_detections = []
-
-            # Store the location of the first and last bytes of the license
-            # texts found so far. This range will be used to weed out the false
-            # positives.
-            byte_ranges = []
-
-            # Use the already read data to find the line numbers of each of the
-            # licenses that were found and report them. As the rules are all lower
-            # case characters the data needs to be converted to lower case first.
-            license_buffer = file_content.lower()
-
-            # Walk the results. Prefer the biggest licenses first (be greedy!).
-            # This works because all the matches are exact matches.
-            for license_match in sorted(matches_cleaned, key=lambda x: x['meta']['size'], reverse=True):
-                match_length = license_match['meta']['size']
-                overlap = license_match['meta']['overlap']
-
-                # also store a local byte range for the license matches
-                # to help find if matches are continuous.
-                local_byte_range = []
-
                 # Walk all the matched strings to find the earliest match of the first
                 # string in the license. The strings in the generated YARA rules are sorted,
                 # but these strings could appear multiple times in a file, or even in the
@@ -312,7 +306,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # that is already covered by another license text. If it isn't found, then
                 # the byte range of the match is added to the local byte range for further
                 # processing.
-                for s in license_match['strings']:
+                for s in match_object['strings']:
                     for inst in s['instances']:
                         inst_offset = inst['offset']
                         if not byte_ranges:
@@ -402,13 +396,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
                 # Now create the actual reports for all the licenses.
                 # First get the name of the rule that matched
-                matched_rule = license_match['meta']['original']
+                matched_rule = match_object['meta']['original']
 
                 # search for the license metadata of the matched rule depending on
                 # the tag recorded in the match. Each rule has an associated tag:
                 # "from_rule" (created from a ScanCode Toolkit .RULE file) or
                 # "from_license" (created from a ScanCode Toolkit .LICENSE file)
-                if 'from_rule' in license_match['tags']:
+                if 'from_rule' in match_object['tags']:
                     # Rules need a double lookup: first the key in the rules metadata
                     # and then the corresponding license information in the license
                     # JSON metadata.
@@ -453,7 +447,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # detection. Referenced file names only exist for rules, not for licenses.
                     # A higher level script should merge these license detections.
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
-                elif 'from_license' in license_match['tags']:
+                elif 'from_license' in match_object['tags']:
                     original_rule = f'{matched_rule}.LICENSE'
                     rule_url = f"{BASE_URL}/licenses/{original_rule}"
 
@@ -463,11 +457,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 for detected_range in detected:
                     # create the license detections for the licenses that were found.
                     license_detection = {}
-                    if 'from_rule' in license_match['tags']:
+                    if 'from_rule' in match_object['tags']:
                         license_detection['license_expression'] = license_for_rule
                         if referenced_filenames:
                             license_detection['referenced'] = referenced_filenames
-                    elif 'from_license' in license_match['tags']:
+                    elif 'from_license' in match_object['tags']:
                         license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = license_expression_spdx
 
@@ -480,7 +474,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     #
                     # For this it is necessary to find the first string that will
                     # match. The first string can be grabbed from the rule.
-                    for s in license_match['strings']:
+                    for s in match_object['strings']:
                         if s['identifier'] != '$string1':
                             continue
                         for inst in s['instances']:
@@ -502,7 +496,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         license_detection['start_line'] = num_lines
 
                     # store the matched_length in words
-                    license_detection['matched_length'] = license_match['meta']['words']
+                    license_detection['matched_length'] = match_object['meta']['words']
 
                     # rule identifier and rule URL
                     license_detection['rule_identifier'] = original_rule
