@@ -580,6 +580,8 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
 
     comments_only = False
 
+    purl = cleanup_purl(purl)
+
     target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
                      'cache': cache, 'purl': purl, 'verbose': verbose,
                      'cached_json': cached_json, 'licenses_meta': licenses_meta,
@@ -837,6 +839,8 @@ def extract_symbols(input_directory, out_directory, jobs,
 
     symbols_out_directory = out_directory / 'symbols'
 
+    purl = cleanup_purl(purl)
+
     target_kwargs = {'comments_only': False, 'cache': cache,
                      'cached_json': cached_json, 'verbose': verbose,
                      'tool_versions': tool_versions, 'purl': purl}
@@ -1019,6 +1023,8 @@ def extract_metadata(input_directory, out_directory, jobs,
         sys.exit(1)
 
     metadata_out_directory = out_directory / 'metadata'
+
+    purl = cleanup_purl(purl)
 
     target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose}
 
@@ -1206,6 +1212,8 @@ def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, 
 
     metadata_out_directory = out_directory / 'parse'
 
+    purl = cleanup_purl(purl)
+
     target_kwargs = {'purl': purl, 'cache': cache, 'verbose': verbose, 'cached_json': cached_json}
 
     run_processes(input_directory, metadata_out_directory, parse_file,
@@ -1217,8 +1225,6 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
     # create a tree structure for the output results
     (out_directory / 'sha256').mkdir(exist_ok=True, parents=True)
 
-    # TODO: validate and clean up the PURL before creating a directory
-    # to avoid path traversal attacks.
     (out_directory / 'purls' / purl).mkdir(exist_ok=True, parents=True)
 
     # create a queue, depending on the number of declared processes
@@ -1261,6 +1267,10 @@ def run_processes(input_directory, out_directory, target, jobs, purl, target_kwa
     for p in process_pool:
         p.terminate()
 
+def cleanup_purl(purl):
+    '''Clean up purl components to avoid path traversals'''
+    purl = purl.replace('..', '').replace('/./', '/')
+    return purl
 
 if __name__ == "__main__":
     app()
