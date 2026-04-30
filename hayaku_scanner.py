@@ -184,6 +184,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
         # characters in other charset such as latin-1, so first
         # decode properly.
         # example: busybox-1.37.0/modutils/modutils-24.c
+        # Note: offsets reported by YARA after decoding could be wrong
+        # and the resulting data could be larger than the actual file.
         encoding_successful = False
         for encoding in ENCODINGS:
             try:
@@ -203,7 +205,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
         # match with YARA
         try:
-            matches = rules.match(data=content, timeout=60)
+            # first encode the data again to avoid the reported offsets possibly
+            # being larger than the original file. This happened with some TTF
+            # files where the license text appears at the end of the file and
+            # after decoding with he 'latin-1' encoding.
+            # Example: ./drivers/video/fonts/cantoraone_regular.ttf
+            # in U-Boot git 4433253ecf2041f9362a763bb6cb79960921ac7e
+            matches = rules.match(data=content.encode(encoding), timeout=60)
         except yara.TimeoutError:
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
@@ -455,6 +463,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     if ofs != -1:
                         num_lines = len(license_buffer[:ofs].splitlines())
                         license_detection['start_line'] = num_lines
+                        license_detection['offset'] = ofs
 
                     # store the matched_length in words
                     license_detection['matched_length'] = m.meta['words']
