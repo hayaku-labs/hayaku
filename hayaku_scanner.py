@@ -73,7 +73,7 @@ READ_SIZE = 10485760
 # TLSH maximum size, currently 20 MiB, can likely be reduced
 TLSH_MAXIMUM = 20971520
 
-BASE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data"
+SCANCODE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data"
 
 
 @click.group()
@@ -379,8 +379,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # JSON metadata.
                     license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
 
-                    original_rule = f'{matched_rule}.RULE'
-                    rule_url = f"{BASE_URL}/rules/{original_rule}"
+                    if m.meta['origin'] == 'ScanCode Toolkit':
+                        original_rule = f'{matched_rule}.RULE'
+                        rule_url = f"{SCANCODE_URL}/rules/{original_rule}"
 
                     # Some extra parsing might be needed as in the case of an AND
                     # or OR there are actually multiple licenses that need to be looked
@@ -419,8 +420,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # A higher level script should merge these license detections.
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
                 elif 'from_license' in m.tags:
-                    original_rule = f'{matched_rule}.LICENSE'
-                    rule_url = f"{BASE_URL}/licenses/{original_rule}"
+                    if m.meta['origin'] == 'ScanCode Toolkit':
+                        original_rule = f'{matched_rule}.LICENSE'
+                        rule_url = f"{SCANCODE_URL}/licenses/{original_rule}"
 
                     matched_license = licenses_meta['licenses'][matched_rule]
                     license_expression_spdx = matched_license['spdx_license_key']
@@ -494,8 +496,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     license_detection['matched_length'] = m.meta['words']
 
                     # rule identifier and rule URL
-                    license_detection['rule_identifier'] = original_rule
-                    license_detection['rule_url'] = rule_url
+                    if m.meta['origin'] == 'ScanCode Toolkit':
+                        license_detection['rule_identifier'] = original_rule
+                        license_detection['rule_url'] = rule_url
 
                     # finally add the license detection to the list of license detections
                     license_detections.append(license_detection)
