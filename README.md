@@ -54,6 +54,12 @@ Now the rules have been generated for use with YARA and are available in
 $ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
+or, if for running every scan available:
+
+```console
+$ python hayaku_scanner.py scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+```
+
 Results will be in the output directory (`/tmp/output`). There are two views of
 the data:
 
