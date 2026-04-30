@@ -543,7 +543,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
-@click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
+@click.option('--json-out', type=click.Path(exists=True, path_type=pathlib.Path),
+              help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def license_scan(input_directory, out_directory, rules_file, jobs,
          ignore_list, purl, cache, json_out, verbose):
@@ -584,8 +585,9 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     cached_json = {}
     if json_out and cache:
         try:
-            cached_json = json.load(json_out)
-        except:
+            with open(json_out, 'r') as j:
+                cached_json = json.load(j)
+        except Exception as e:
             print("Invalid cached JSON results, exiting.", file=sys.stderr)
             sys.exit(1)
 
@@ -779,7 +781,8 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
-@click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
+@click.option('--json-out', type=click.Path(exists=True, path_type=pathlib.Path),
+              help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def extract_symbols(input_directory, out_directory, jobs,
          ignore_list, purl, cache, json_out, verbose):
@@ -801,7 +804,8 @@ def extract_symbols(input_directory, out_directory, jobs,
     cached_json = {}
     if json_out and cache:
         try:
-            cached_json = json.load(json_out)
+            with open(json_out, 'r') as j:
+                cached_json = json.load(j)
         except:
             print("Invalid cached JSON results, exiting.", file=sys.stderr)
             sys.exit(1)
@@ -1187,7 +1191,8 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
               type=click.Path(exists=True, path_type=pathlib.Path))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
-@click.option('--json-out', type=click.File('r'), help='Read JSON cache result')
+@click.option('--json-out', type=click.Path(exists=True, path_type=pathlib.Path),
+              help='Read JSON cache result')
 @click.option('--verbose', '-v', is_flag=True)
 def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, json_out, verbose):
     '''Parse files with tree sitter for a single PURL'''
@@ -1203,7 +1208,8 @@ def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, 
     cached_json = {}
     if json_out and cache:
         try:
-            cached_json = json.load(json_out)
+            with open(json_out, 'r') as j:
+                cached_json = json.load(j)
         except:
             print("Invalid cached JSON results, exiting.", file=sys.stderr)
             sys.exit(1)
@@ -1216,6 +1222,47 @@ def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, 
 
     run_processes(input_directory, metadata_out_directory, parse_file,
                   jobs, purl, target_kwargs)
+
+@app.command(short_help='Full scan of a package with every scan available')
+@click.option('--input-directory', '-i', required=True, help='Code directory to scan',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--out-directory', '-o', required=True, help='Output directory',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
+              help='Number of jobs running simultaneously')
+@click.option('--ignore-list', help='file with paths to ignore (one per line)',
+              type=click.Path(exists=True, path_type=pathlib.Path))
+@click.option('--purl', required=True, help='PURL identifier for the package')
+@click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
+@click.option('--verbose', '-v', is_flag=True)
+@click.pass_context
+def scan(ctx, input_directory, out_directory, rules_file, jobs,
+         ignore_list, purl, cache, verbose):
+    '''Scan a single PURL with every scan available'''
+
+    # first compute all metadata
+    ctx.invoke(extract_metadata, input_directory=input_directory, out_directory=out_directory,
+               jobs=jobs, ignore_list=ignore_list, purl=purl, json_out=True, cache=cache,
+               verbose=verbose)
+
+    json_out = out_directory / 'metadata' / 'purls' / f'{purl}.json'
+
+    # then extract licenses
+    ctx.invoke(license_scan, input_directory=input_directory, out_directory=out_directory,
+               rules_file=rules_file, jobs=jobs, ignore_list=ignore_list, purl=purl, cache=cache,
+               json_out=json_out, verbose=verbose)
+
+    # then extract symbols
+    ctx.invoke(extract_symbols, input_directory=input_directory, out_directory=out_directory,
+               jobs=jobs, ignore_list=ignore_list, purl=purl, cache=cache,
+               json_out=json_out, verbose=verbose)
+
+    # then parse files
+    ctx.invoke(parse_files, input_directory=input_directory, out_directory=out_directory,
+               jobs=jobs, ignore_list=ignore_list, purl=purl, cache=cache,
+               json_out=json_out, verbose=verbose)
 
 
 def run_processes(input_directory, out_directory, target, jobs, purl, target_kwargs):
