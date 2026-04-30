@@ -54,7 +54,7 @@ Now the rules have been generated for use with YARA and are available in
 $ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
-or, if for running every scan available:
+or, if running every scan available:
 
 ```console
 $ python hayaku_scanner.py scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
@@ -66,6 +66,13 @@ the data:
 1. file level SHA256 to make reuse between packages easier
 1. same path as inside the archive that's scanned, in a directory with the
    PURL name
+
+Currently the following data is extracted:
+
+1. metadata (hashes, file size, programming language)
+1. license information (licenses, copyright and others are TODO)
+1. symbols (function names, variable names, etc.) and strings
+1. structural information (one level deep) by parsing files with tree-sitter
 
 # YARA
 
