@@ -227,7 +227,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         'tool': {'name': 'hayaku',
                                  'version': HAYAKU_VERSION,
                                  'dependencies': tool_versions,
-                                 'scancode_git': licenses_meta['git'],
+                                },
+                        'rules': {'git': licenses_meta['git'],
+                                 'origin': licenses_meta['origin'],
                                 },
                         'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
                       }
