@@ -30,8 +30,9 @@ job in a CI/CD system (for example).
 
 # QUICK START
 
-1. install Python packages `click`, `Pygments`, `python-frontmatter`, `tlsh`
-   and `yara-python`
+1. install Python packages `click`, `packageurl-python`, `Pygments`,
+  `python-frontmatter`, `py-tlsh`, `tree-sitter`, `tree-sitter-language-pack`
+   and `yara-python` (also see `requirements.txt`)
 1. make a Git clone of scancode-toolkit (for example in `~git/`) and determine
    the Git hash of the latest commit
 1. create a directory to store rules (for example `/tmp/rules` )
