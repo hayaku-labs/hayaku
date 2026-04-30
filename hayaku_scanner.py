@@ -121,12 +121,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # then read the data and compute various hashes for the file,
                     # so data can be cached for later use
                     file_content = b''
-                    bytes_processed = 0
                     scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
 
                     while bytes_read != 0:
-                        bytes_processed += bytes_read
                         data = memoryview(scanbytes[:bytes_read])
                         file_hash.update(data)
                         bytes_read = infile.readinto(scanbytes)
@@ -632,12 +630,10 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
                     # then read the data and the SHA256 for the file, for use
                     # in caching lookups and for correlating file results.
                     file_hash = hashlib.new('sha256')
-                    bytes_processed = 0
                     scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
 
                     while bytes_read != 0:
-                        bytes_processed += bytes_read
                         data = memoryview(scanbytes[:bytes_read])
                         file_hash.update(data)
                         bytes_read = infile.readinto(scanbytes)
@@ -908,12 +904,10 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
                 # then read the data and compute various hashes for the file,
                 # so data can be cached for later use
                 file_content = b''
-                bytes_processed = 0
                 scanbytes = bytearray(READ_SIZE)
                 bytes_read = infile.readinto(scanbytes)
 
                 while bytes_read != 0:
-                    bytes_processed += bytes_read
                     data = memoryview(scanbytes[:bytes_read])
                     for h in hashes:
                         hashes[h].update(data)
@@ -1101,12 +1095,10 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                 # open the file, compute sha256
                 with open(source_file, 'rb') as infile:
                     file_hash = hashlib.new('sha256')
-                    bytes_processed = 0
                     scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
 
                     while bytes_read != 0:
-                        bytes_processed += bytes_read
                         data = memoryview(scanbytes[:bytes_read])
                         file_hash.update(data)
                         bytes_read = infile.readinto(scanbytes)
