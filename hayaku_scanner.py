@@ -765,8 +765,8 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
                                  'dependencies': tool_versions,
                                 },
                         'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
-                        'ctags': ctags,
-                        'xgettext': xgettext,
+                        'symbols': ctags,
+                        'strings': xgettext,
                       }
 
         # create the output directory
