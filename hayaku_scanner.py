@@ -109,6 +109,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             print(f"{scanning_start} Scanning start {source_file}")
             sys.stdout.flush()
 
+        file_content = b''
+
         rel_path = source_file.relative_to(input_directory)
         if cache and str(rel_path) in cached_json:
             file_sha256 = cached_json[str(rel_path)]
@@ -120,7 +122,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
                     # then read the data and compute various hashes for the file,
                     # so data can be cached for later use
-                    file_content = b''
                     scanbytes = bytearray(READ_SIZE)
                     bytes_read = infile.readinto(scanbytes)
 
@@ -170,6 +171,19 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_meta['error'] = {'message': 'skipped', 'reason': 'extension'}
             scan_queue.task_done()
             continue
+
+        # In case the file content wasn't read (because the SHA256
+        # was cached) read the file. This is a bit of an ugly hack
+        # but it possibly saves recalcuting hashes in some use cases.
+        if not file_content:
+            with open(source_file, 'rb') as infile:
+                scanbytes = bytearray(READ_SIZE)
+                bytes_read = infile.readinto(scanbytes)
+
+                while bytes_read != 0:
+                    data = memoryview(scanbytes[:bytes_read])
+                    bytes_read = infile.readinto(scanbytes)
+                    file_content += data
 
         # TODO: extract comments from files based on extension
         # and scan the comments instead as that is the most likely
