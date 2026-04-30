@@ -1089,6 +1089,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                               '.php': 'php',
                               '.pl': 'perl', 'pm': 'perl',
                               '.py': 'python',
+                              '.rs': 'rust',
                              }
 
     while True:
