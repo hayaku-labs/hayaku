@@ -467,6 +467,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         license_detection['start_line'] = num_lines
                         license_detection['offset'] = ofs
 
+                        # now search for the end line
+                        end_string = m.strings[-1].identifier
+                        if end_string == '$string1':
+                            license_detection['end_line'] = num_lines
+
                     # store the matched_length in words
                     license_detection['matched_length'] = m.meta['words']
 
