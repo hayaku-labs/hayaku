@@ -468,11 +468,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
                         # now search for the end line
                         end_string = m.strings[-1].identifier
+                        end_data = m.strings[-1].instances[0].matched_data
                         if end_string == '$string1':
+                            num_lines = len(license_buffer[:start_offset+len(end_data)].splitlines())
                             license_detection['end_line'] = num_lines
                         else:
-                            end_data = m.strings[-1].instances[0].matched_data
-                            sys.stdout.flush()
                             end_offset = license_buffer.find(end_data, start_offset)
 
                             if end_offset == -1:
@@ -487,7 +487,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                         break
 
                             if end_offset != -1:
-                                num_lines = len(license_buffer[:end_offset].splitlines())
+                                num_lines = len(license_buffer[:end_offset+len(end_data)].splitlines())
                                 license_detection['end_line'] = num_lines
 
                     # store the matched_length in words
