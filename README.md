@@ -97,10 +97,15 @@ necessary that a Git checkout of ScanCode Toolkit is used.
 Furthermore, a few Python dependencies need to be installed:
 
 1. `click`
+1. `packageurl-python`
 1. `Pygments`
 1. `python-frontmatter`
-1. `tlsh`
+1. `py-tlsh`
+1. `tree-sitter`
+1. `tree-sitter-language-pack`
 1. `yara-python`
+
+(also see `requirements.txt` for an always up to date list)
 
 Then the `generate_yara_rule.py` can be run as follows:
 
