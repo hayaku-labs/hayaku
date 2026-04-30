@@ -259,26 +259,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # to help find if matches are continuous.
                 local_byte_range = []
 
-                matched_strings = []
-                for s in m.strings:
-                    matched_string = {}
-                    matched_string['identifier'] = s.identifier
-                    instances = []
-                    for i in s.instances:
-                        instance = {}
-                        instance['matched_data'] = i.matched_data
-                        instance['matched_length'] = i.matched_length
-                        instance['offset'] = i.offset
-                        # instance['plaintext'] = i.plaintext()
-                        # XOR stuff is not interesting, so skip
-                        # instance['xor_key'] = i.xor_key
-                        instances.append(instance)
-
-                    matched_string['instances'] = instances
-                    # XOR stuff is not interesting, so skip
-                    # matched_string['is_xor'] = s.is_xor
-                    matched_strings.append(matched_string)
-
                 # Walk all the matched strings to find the earliest match of the first
                 # string in the license. The strings in the generated YARA rules are sorted,
                 # but these strings could appear multiple times in a file, or even in the
