@@ -448,29 +448,47 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     for s in m.strings:
                         if s.identifier != '$string1':
                             continue
-                        for inst in s.instances:
-                            matched_data = inst.matched_data
-                            break
+                        start_data = s.instances[0].matched_data
 
-                    ofs = license_buffer.find(matched_data, detected_range[0])
-                    if ofs == -1:
+                    start_offset = license_buffer.find(start_data, detected_range[0])
+                    if start_offset == -1:
                         # try again, but with a smaller search string
                         while True:
-                            matched_data = matched_data[:len(matched_data)//2]
-                            ofs = license_buffer.find(matched_data, detected_range[0])
-                            if ofs != -1:
+                            start_data = start_data[:len(start_data)//2]
+                            start_offset = license_buffer.find(start_data, detected_range[0])
+                            if start_offset != -1:
                                 break
-                            if len(matched_data) == 1:
+                            if len(start_data) == 1:
+                                # give up as this would just give bad results
                                 break
-                    if ofs != -1:
-                        num_lines = len(license_buffer[:ofs].splitlines())
+                    if start_offset != -1:
+                        num_lines = len(license_buffer[:start_offset].splitlines())
                         license_detection['start_line'] = num_lines
-                        license_detection['offset'] = ofs
+                        license_detection['offset'] = start_offset
 
                         # now search for the end line
                         end_string = m.strings[-1].identifier
                         if end_string == '$string1':
                             license_detection['end_line'] = num_lines
+                        else:
+                            end_data = m.strings[-1].instances[0].matched_data
+                            sys.stdout.flush()
+                            end_offset = license_buffer.find(end_data, start_offset)
+
+                            if end_offset == -1:
+                                # try again, but with a smaller search string
+                                while True:
+                                    end_data = end_data[:len(end_data)//2]
+                                    end_offset = license_buffer.find(end_data, start_offset)
+                                    if end_offset != -1:
+                                        break
+                                    if len(end_data) == 1:
+                                        # give up as this would just give bad results
+                                        break
+
+                            if end_offset != -1:
+                                num_lines = len(license_buffer[:end_offset].splitlines())
+                                license_detection['end_line'] = num_lines
 
                     # store the matched_length in words
                     license_detection['matched_length'] = m.meta['words']
