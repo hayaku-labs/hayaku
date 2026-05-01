@@ -477,7 +477,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                 # give up as this would just give bad results
                                 break
                     if start_offset != -1:
-                        num_lines = len(license_buffer[:start_offset].splitlines())
+                        num_lines = max(1, len(license_buffer[:start_offset].splitlines()))
                         license_detection['start_line'] = num_lines
                         license_detection['offset'] = start_offset
 
@@ -486,7 +486,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         end_data = m.strings[-1].instances[0].matched_data
                         len_end_data = len(end_data)
                         if end_string == '$string1':
-                            num_lines = len(license_buffer[:start_offset+len(end_data)].splitlines())
+                            num_lines = max(1, len(license_buffer[:start_offset+len(end_data)].splitlines()))
                             license_detection['end_line'] = num_lines
                         else:
                             end_offset = license_buffer.find(end_data, start_offset)
@@ -503,7 +503,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                         break
 
                             if end_offset != -1:
-                                num_lines = len(license_buffer[:end_offset+len_end_data].splitlines())
+                                num_lines = max(1, len(license_buffer[:end_offset+len_end_data].splitlines()))
                                 license_detection['end_line'] = num_lines
 
                     # store the matched_length in words
