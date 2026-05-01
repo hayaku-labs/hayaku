@@ -463,6 +463,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         if s.identifier != '$string1':
                             continue
                         start_data = s.instances[0].matched_data
+                        break
 
                     start_offset = license_buffer.find(start_data, detected_range[0])
                     if start_offset == -1:
