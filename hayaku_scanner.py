@@ -531,7 +531,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
         with open(report_file, 'w') as outfile:
             # TODO: test lock sanity
             fcntl.flock(outfile, fcntl.LOCK_EX)
-            json.dump(file_report, outfile, indent=4)
+            json.dump(file_report, outfile, indent=2)
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
@@ -776,7 +776,7 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         with open(report_file, 'w') as outfile:
             # TODO: test lock sanity
             fcntl.flock(outfile, fcntl.LOCK_EX)
-            json.dump(file_report, outfile, indent=4)
+            json.dump(file_report, outfile, indent=2)
 
         scan_queue.task_done()
 
@@ -1001,7 +1001,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         with open(report_file, 'w') as outfile:
             # TODO: test lock sanity
             fcntl.flock(outfile, fcntl.LOCK_EX)
-            json.dump(file_report, outfile, indent=4)
+            json.dump(file_report, outfile, indent=2)
 
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
@@ -1063,7 +1063,7 @@ def extract_metadata(input_directory, out_directory, jobs,
                     with open(directory / f, 'r') as json_file:
                         scan_json = json.load(json_file)
                         name_to_sha256[str(rel_name)] = scan_json['hashes']['sha256']
-            json.dump(name_to_sha256, out_file, indent=4)
+            json.dump(name_to_sha256, out_file, indent=2)
 
 def parse_file(scan_queue, input_directory, result_directory, **kwargs):
     '''Parse a single file with tree-sitter'''
@@ -1183,7 +1183,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
         with open(report_file, 'w') as outfile:
             # TODO: test lock sanity
             fcntl.flock(outfile, fcntl.LOCK_EX)
-            json.dump(file_report, outfile, indent=4)
+            json.dump(file_report, outfile, indent=2)
 
         scan_queue.task_done()
 
