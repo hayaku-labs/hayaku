@@ -41,7 +41,8 @@ job in a CI/CD system (for example).
 ```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 21 -s 22 -s 23 -s 24 -t 0
 ```
-or any other token sequence length. This will take a few minutes.
+or any other token sequence length (a length of 40 is recommended). This will
+take a few minutes.
 
 Now the rules have been generated for use with YARA and are available in
 `/tmp/rules`.
