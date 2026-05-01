@@ -382,10 +382,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
     # without needing access to the full ScanCode Toolkit license database
     rules_meta['count'] = len(rules_meta['rules'])
     with open(output_directory / 'rules_meta.json', 'w') as out:
-        json.dump(rules_meta, out, indent=4)
+        json.dump(rules_meta, out, indent=2)
     licenses_meta['count'] = len(licenses_meta['licenses'])
     with open(output_directory / 'licenses_meta.json', 'w') as out:
-        json.dump(licenses_meta, out, indent=4)
+        json.dump(licenses_meta, out, indent=2)
 
 if __name__ == "__main__":
     main()
