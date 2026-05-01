@@ -50,7 +50,7 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
         for s in sorted(required_phrases):
             try:
                 s_translated = s.translate(ESCAPE)
-                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword private\n")
+                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
                 counter += 1
             except Exception as e:
                 print(e, file=sys.stderr)
