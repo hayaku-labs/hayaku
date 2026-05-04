@@ -1082,7 +1082,9 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
     # different extensions for the same file, but in almost all cases it will work.
     extensions_to_language = {'.c': 'c', '.h': 'c',
                               '.cc': 'cpp', '.hh': 'cpp',
+                              '.cs': 'csharp',
                               '.dts': 'devicetree', '.dtsi': 'devicetree', '.dtso': 'devicetree',
+                              '.go': 'go',
                               '.java': 'java',
                               '.js': 'javascript',
                               '.kt': 'kotlin', '.kts': 'kotlin',
@@ -1091,6 +1093,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                               '.pl': 'perl', 'pm': 'perl',
                               '.py': 'python',
                               '.rs': 'rust',
+                              '.scala': 'scala',
                              }
 
     while True:
