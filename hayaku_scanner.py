@@ -83,6 +83,7 @@ def app():
 def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     '''Match a single file with YARA rules, after optional filtering'''
     rules_file = kwargs.get('rules_file')
+    misc_rules_file = kwargs.get('misc_rules_file')
     comments_only = kwargs.get('comments_only')
     cache = kwargs.get('cache')
     cached_json = kwargs.get('cached_json')
@@ -98,6 +99,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
     # load YARA rules for licenses and rules
     rules = yara.load(rules_file)
+
+    # load YARA rules for licenses and rules
+    misc_rules = yara.load(misc_rules_file)
 
     while True:
         source_file = scan_queue.get()
@@ -545,22 +549,25 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
 @app.command(short_help='Scan files like ScanCode Toolkit but with YARA rules')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--out-directory', '-o', required=True, help='Output directory',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
+@click.option('--misc-rules', '-m', 'misc_rules_file', required=True,
+              help='compiled misc YARA rules file (copyright, etc)',
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
-@click.option('--json-out', type=click.Path(exists=True, path_type=pathlib.Path),
-              help='Read JSON cache result')
+@click.option('--json-out', help='Read JSON cache result',
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--verbose', '-v', is_flag=True)
-def license_scan(input_directory, out_directory, rules_file, jobs,
-         ignore_list, purl, cache, json_out, verbose):
+def license_scan(input_directory, out_directory, rules_file, misc_rules_file,
+         jobs, ignore_list, purl, cache, json_out, verbose):
     '''License scan a single PURL'''
     # should be a real directory
     if not input_directory.is_dir():
@@ -577,6 +584,14 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     except yara.Error as e:
         print(e, file=sys.stderr)
         sys.exit(1)
+
+    if misc_rules_file:
+        # try to load the rules with YARA to see if it can be succesfully loaded
+        try:
+            rules = yara.load(str(misc_rules_file))
+        except yara.Error as e:
+            print(e, file=sys.stderr)
+            sys.exit(1)
 
     licenses_out_directory = out_directory / 'licenses'
 
@@ -609,9 +624,9 @@ def license_scan(input_directory, out_directory, rules_file, jobs,
     purl = cleanup_purl(purl)
 
     target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
-                     'cache': cache, 'purl': purl, 'verbose': verbose,
-                     'cached_json': cached_json, 'licenses_meta': licenses_meta,
-                     'rules_meta': rules_meta}
+                     'misc_rules_file': str(misc_rules_file), 'cache': cache, 'purl': purl,
+                     'verbose': verbose, 'cached_json': cached_json,
+                     'licenses_meta': licenses_meta, 'rules_meta': rules_meta}
 
     run_processes(input_directory, licenses_out_directory, extract_license,
                   jobs, purl, target_kwargs)
@@ -1236,20 +1251,23 @@ def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, 
 
 @app.command(short_help='Full scan of a package with every scan available')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--out-directory', '-o', required=True, help='Output directory',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
+@click.option('--misc-rules', '-m', 'misc_rules_file', required=True,
+              help='compiled misc YARA rules file (copyright, etc)',
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
 @click.option('--verbose', '-v', is_flag=True)
 @click.pass_context
-def scan(ctx, input_directory, out_directory, rules_file, jobs,
+def scan(ctx, input_directory, out_directory, rules_file, misc_rules_file, jobs,
          ignore_list, purl, cache, verbose):
     '''Scan a single PURL with every scan available'''
 
@@ -1260,10 +1278,11 @@ def scan(ctx, input_directory, out_directory, rules_file, jobs,
 
     json_out = out_directory / 'metadata' / 'purls' / f'{purl}.json'
 
-    # then extract licenses
+    # then extract licenses, copyrights and other stuff
     ctx.invoke(license_scan, input_directory=input_directory, out_directory=out_directory,
-               rules_file=rules_file, jobs=jobs, ignore_list=ignore_list, purl=purl, cache=cache,
-               json_out=json_out, verbose=verbose)
+               rules_file=rules_file, misc_rules_file=misc_rules_file, jobs=jobs,
+               ignore_list=ignore_list, purl=purl, cache=cache, json_out=json_out,
+               verbose=verbose)
 
     # then extract symbols
     ctx.invoke(extract_symbols, input_directory=input_directory, out_directory=out_directory,
