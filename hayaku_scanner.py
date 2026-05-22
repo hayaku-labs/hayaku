@@ -643,8 +643,6 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
     while True:
         source_file = scan_queue.get()
 
-        scan_meta = {}
-
         if verbose:
             scanning_start = datetime.datetime.now(datetime.UTC)
             print(f"{scanning_start} Scanning start {source_file}")
@@ -798,17 +796,17 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
 
 @app.command(short_help='Extract symbols (function names, method names, strings, etc.)')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--out-directory', '-o', required=True, help='Output directory',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
-@click.option('--json-out', type=click.Path(exists=True, path_type=pathlib.Path),
-              help='Read JSON cache result')
+@click.option('--json-out', help='Read JSON cache result',
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--verbose', '-v', is_flag=True)
 def extract_symbols(input_directory, out_directory, jobs,
          ignore_list, purl, cache, json_out, verbose):
@@ -1030,13 +1028,13 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
 
 @app.command(short_help='Extract metadata (hashes, file size, etc.)')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--out-directory', '-o', required=True, help='Output directory',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--json-out/--no-json-out', default=False, show_default=True,
               help='Write JSON cache result')
@@ -1208,17 +1206,17 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
 
 @app.command(short_help='Parse files with tree sitter')
 @click.option('--input-directory', '-i', required=True, help='Code directory to scan',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--out-directory', '-o', required=True, help='Output directory',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
               help='Number of jobs running simultaneously')
 @click.option('--ignore-list', help='file with paths to ignore (one per line)',
-              type=click.Path(exists=True, path_type=pathlib.Path))
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--purl', required=True, help='PURL identifier for the package')
 @click.option('--cache/--no-cache', default=True, show_default=True, help='Cache old results')
-@click.option('--json-out', type=click.Path(exists=True, path_type=pathlib.Path),
-              help='Read JSON cache result')
+@click.option('--json-out', help='Read JSON cache result',
+              type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('--verbose', '-v', is_flag=True)
 def parse_files(input_directory, out_directory, jobs, ignore_list, purl, cache, json_out, verbose):
     '''Parse files with tree sitter for a single PURL'''
