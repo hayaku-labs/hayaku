@@ -2,7 +2,7 @@ rule email: email
 {
     meta:
         description = "Rule for extracting some e-mail addresses. Needs post-processing"
-        name = "url"
+        name = "email"
 
     strings:
 
