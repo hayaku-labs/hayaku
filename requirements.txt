@@ -1,4 +1,5 @@
 click
+email-validator
 packageurl-python
 Pygments
 python-frontmatter
