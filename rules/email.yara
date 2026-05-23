@@ -7,7 +7,7 @@ rule email: email
     strings:
 
         // does not catch anything but ASCII
-        $string1 = /[\w\.]+@.+\.\w{2,}/ nocase ascii fullword
+        $string1 = /[\w\.]+@[\w\.]+\.\w{2,}/ nocase ascii fullword
 
     condition:
         any of ($string*)
