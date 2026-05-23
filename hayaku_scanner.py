@@ -219,7 +219,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
-        # match with YARA
+        matches = []
+        misc_matches = []
+
+        # match licenses with YARA
         try:
             # first encode the data again to avoid the reported offsets possibly
             # being larger than the original file. This happened with some TTF
@@ -233,6 +236,12 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
             scan_queue.task_done()
             continue
+
+        # match copyrights/URLs/etc. with YARA
+        try:
+            misc_matches = misc_rules.match(data=file_content, timeout=60)
+        except yara.TimeoutError:
+            pass
 
         # Create a report similar to ScanCode Toolkit
         # for every single file. See README.md for the differences
@@ -252,7 +261,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
         if matches:
             if verbose:
-                print(f"Match found for {source_file}")
+                print(f"License match found for {source_file}")
                 sys.stdout.flush()
 
             # For successful matches record some more metadata about the rules.
