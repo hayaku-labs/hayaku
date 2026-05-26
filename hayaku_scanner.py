@@ -27,6 +27,8 @@ import tree_sitter
 import tree_sitter_language_pack
 import yara
 
+from email_validator import validate_email, EmailNotValidError
+
 HAYAKU_VERSION = "0.1"
 
 # A list of punctuation characters that are stripped around tokens,
@@ -258,6 +260,12 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                 },
                         'scan_date': datetime.datetime.now(datetime.UTC).isoformat(),
                       }
+
+        file_report['copyrights'] = []
+        file_report['holders'] = []
+        file_report['authors'] = []
+        file_report['emails'] = []
+        file_report['urls'] = []
 
         if matches:
             if verbose:
@@ -534,9 +542,45 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 file_report['license_detections'] = sorted(license_detections, key=lambda x: x['start_line'])
             except KeyError:
                 file_report['license_detections'] = license_detections
-            file_report['copyrights'] = []
-            file_report['holders'] = []
-            file_report['authors'] = []
+
+        if misc_matches:
+            if verbose:
+                print(f"Misc match found for {source_file}")
+                sys.stdout.flush()
+
+            # look at the tags to see what was matched to consolidate results
+            misc_ranges = {}
+            for m in misc_matches:
+                if 'email' in m.tags:
+                    # email addresses found could be overlapping
+                    # example: if a file contains the e-mail address foo.bar@example.org
+                    # then the reported results will be:
+                    #
+                    # * foo.bar@example.org
+                    # * bar@example.org
+                    #
+                    # The results need to be post-processed to avoid overlaps
+                    if not 'email' in misc_ranges:
+                        misc_ranges['email'] = []
+                    for s in m.strings:
+                        for inst in s.instances:
+                            mail_address = inst.matched_data
+                            try:
+                                validate_email(mail_address, check_deliverability=False)
+                            except EmailNotValidError:
+                                continue
+                if 'url' in m.tags:
+                    if not 'url' in misc_ranges:
+                        misc_ranges['url'] = []
+                    for s in m.strings:
+                        for inst in s.instances:
+                            pass
+                if 'copyright' in m.tags:
+                    if not 'copyright' in misc_ranges:
+                        misc_ranges['copyright'] = []
+                    for s in m.strings:
+                        for inst in s.instances:
+                            pass
 
         # create the output directory
         out_directory.mkdir(exist_ok=True, parents=True)
