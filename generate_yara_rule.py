@@ -7,6 +7,7 @@
 import json
 import os
 import pathlib
+import re
 import string
 import sys
 
@@ -20,8 +21,37 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\t': '\\t',
                         '\n': '\\n'})
 
+# YARA regular expression escape sequences
+RE_ESCAPE = str.maketrans({'?': r'\?',
+                           '+': r'\+',
+                           '*': r'\*',
+                           '$': r'\$',
+                          '\\': '\\\\'})
+
+
 STRIP_CHARS = string.punctuation.replace('+', '')
 
+# regular expression for valid years in (for example) copyrights
+# TODO: update in 2030
+RE_YEARS = re.compile(r'(19\d{2}|20[0-2]\d{1})')
+
+
+def prepare_yara_line(keyword, counter, s):
+    '''Prepare a YARA line. Depending on whether or not certain patterns are
+       found these are either regular lines (with some escaping for YARA) or
+       regular expressions with regular expression escaping'''
+    if 'http://' in s or 'https://' in s:
+        if re.findall(RE_YEARS, s) != []:
+            s_translated = s.translate(ESCAPE)
+        else:
+            s_translated = s.translate(ESCAPE)
+    elif re.findall(RE_YEARS, s) != []:
+        s_translated = s.translate(ESCAPE)
+    else:
+        s_translated = s.translate(ESCAPE)
+
+    yara_line = f"        ${keyword}{counter} = \"{s_translated}\" fullword\n"
+    return yara_line
 
 def write_file(out_name, required_phrases, content, meta, rule_name,
                sequence_length, tags, file_size, token_overlap, words):
@@ -49,8 +79,7 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
 
         for s in sorted(required_phrases):
             try:
-                s_translated = s.translate(ESCAPE)
-                yara_file.write(f"        $required{counter} = \"{s_translated}\" fullword\n")
+                yara_file.write(prepare_yara_line('required', counter, s))
                 counter += 1
             except Exception as e:
                 print(e, file=sys.stderr)
@@ -59,8 +88,7 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
 
         for s in content:
             try:
-                s_translated = s.translate(ESCAPE)
-                yara_file.write(f"        $string{counter} = \"{s_translated}\" fullword\n")
+                yara_file.write(prepare_yara_line('string', counter, s))
                 counter += 1
             except Exception as e:
                 print(e, file=sys.stderr)
