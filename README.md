@@ -10,6 +10,7 @@ The Hayaku scanner builds on top of existing and well proven technologies:
 1. ScanCode Toolkit's extensive collection of license scanning rules
 1. YARA as the rule engine
 1. `xgettext` and `ctags` for extraction of symbols
+1. tree-sitter for parsing file structure
 
 ## Motivation
 
@@ -33,32 +34,34 @@ job in a CI/CD system (for example).
 1. install Python packages `click`, `packageurl-python`, `Pygments`,
   `python-frontmatter`, `py-tlsh`, `tree-sitter`, `tree-sitter-language-pack`
    and `yara-python` (also see `requirements.txt`)
+1. install `ctags` and `xgettext`
 1. make a Git clone of scancode-toolkit (for example in `~git/`) and determine
    the Git hash of the latest commit
 1. create a directory to store rules (for example `/tmp/rules` )
 1. run:
 
 ```console
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 21 -s 22 -s 23 -s 24 -t 0
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 30 -s 40 -t 0
 ```
 or any other token sequence length (a length of 40 is recommended). This will
 take a few minutes.
 
 Now the rules have been generated for use with YARA and are available in
-`/tmp/rules`.
+`/tmp/rules`. Also generate the copyright/URL/etc. rules as documented in
+`rules/README.md`.
 
 1. unpack a copy of BusyBox 1.37.0 in `/tmp`
 1. create a directory `/tmp/out`
 1. run:
 
 ```console
-$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 or, if running every scan available:
 
 ```console
-$ python hayaku_scanner.py scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_24.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 Results will be in the output directory (`/tmp/output`). There are two views of
@@ -74,216 +77,6 @@ Currently the following data is extracted:
 1. license information (licenses, copyright and others are TODO)
 1. symbols (function names, variable names, etc.) and strings
 1. structural information (one level deep) by parsing files with tree-sitter
-
-# YARA
-
-[YARA][yara] is a rule engine used in malware detection. It has become an
-industry standard and nearly every malware detection tool can use YARA rules.
-Although primarily used for binary files it can also be used for checking text
-files. YARA rules can be generated from ScanCode Toolkit rule files with
-different levels of fidelity. Tuning the fidelity knob is something that
-ScanCode Toolkit doesn't offer, but with YARA rule files can be generated from
-"very certain" to "crapshot".
-
-# Generate YARA rules
-
-To run `generate_yara_rule.py` a Git checkout of ScanCode Toolkit is needed.
-The reason the Git checkout is needed is to determine the Git commit hash of
-the top level directory, as this will be stored in every rule, so it is easy
-to see from which version of the ScanCode Toolkit rules were used to create
-the YARA rules. Note: the `generate_yara_rule.py` script will not run `git`
-to determine the Git revision, so if the Git revision is known it isn't
-necessary that a Git checkout of ScanCode Toolkit is used.
-
-Furthermore, a few Python dependencies need to be installed:
-
-1. `click`
-1. `packageurl-python`
-1. `Pygments`
-1. `python-frontmatter`
-1. `py-tlsh`
-1. `tree-sitter`
-1. `tree-sitter-language-pack`
-1. `yara-python`
-
-(also see `requirements.txt` for an always up to date list)
-
-Then the `generate_yara_rule.py` can be run as follows:
-
-```console
-$ python generate_yara_rule.py -i /path/to/licensedcode/data/ -o /path/to/output -g <git-hash> -s <token sequence length>
-```
-
-for example:
-
-```console
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7
-```
-
-This creates a set of license files from the ScanCode Toolkit rule files. The
-rule files are parsed, and the contents are translated into YARA rule files.
-The Git hash will be stored in abbreviated form in the license and rule
-metadata that are stored with the YARA rules so it is easier to find from which
-version of ScanCode Toolkit the rules are.
-
-As an example, using a token sequence size of 7 and a token overlap of 1 (the
-default) `gpl_226.RULE` will be turned from:
-
-```
----
-license_expression: gpl-1.0-plus
-is_license_notice: yes
-relevance: 100
----
-
-is free software you can redistribute it and or modify it under the terms of
-the {{GNU General Public License}}
-```
-
-into:
-
-```
-rule rule_gpl_226: scancode from_rule
-{
-    meta:
-        original = "gpl_226"
-        origin = "ScanCode Toolkit"
-        overlap = 1
-        sequence = 7
-        size = 107
-        words = 20
-
-    strings:
-
-        $required1 = "gnu general public license" fullword
-        $string1 = "is free software you can redistribute it" fullword
-        $string2 = "it and or modify it under the" fullword
-        $string3 = "the terms of the gnu general public" fullword
-        $string4 = "public license" fullword
-
-    condition:
-        filesize >= 107 and
-        all of ($required*) and all of ($string*)
-}
-```
-
-The "required phrases" from the ScanCode Toolkit rule become required strings
-that are matched first by YARA, and then all of the other strings are matched.
-The token sequence parameter determines the length of the sequences. In the
-above example the sequence length is `7`, meaning that each sequence has 7
-words, apart from the last sequence. The first word of each token sequence
-(except the first one) overlaps with the last word of the previous token
-sequence. The token overlap can be configured using the `-t` parameter. The
-default is 1 token overlap, but in the future this might be reduced to 0.
-
-The minimum token sequence length is 1, meaning a single token per
-sequence, although this sequence length should not be used as it makes
-detection slower and more inaccurate. If a token sequence length of 1 is used
-very small tokens (length 1) will be removed from the content first.
-
-The program can take multiple token sequence lengths as a parameter, for
-example:
-
-```console
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 9
-```
-
-would generate sets of rules for token sequence lengths 7, 9 and 14. The
-program creates a set of YARA files for every token sequence length.
-
-The input is first cleaned up, meaning excessive whitespace and almost all
-punctuation has been removed, plus everything has been converted to lower case
-characters. This is similar to what ScanCode Toolkit does.
-
-After generating the rules the program compiles the YARA rule files into a
-binary YARA object, making scanning more efficient. Manually compiling rules
-is not necessary and entirely optional (but possible).
-
-By default it is assumed that rules come from ScanCode Toolkit, but rules can
-also be from another origin (note: `generate_yara_rule.py` assumes a specific
-directory structure). This can be recorded by using the `--origin` parameter:
-
-```
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 7 -s 14 -s 9 --origin="Hayaku"
-```
-
-The `--origin` parameter can contain ASCII letters and digits, as well as
-spaces, hyphens and underscores, but no other characters.
-
-Merging of rule sets from different origins is currently not yet possible.
-
-## YARA result files locations
-
-At the top level directories `rules` and `licenses` there are YARA files that
-include all the other files for each set of YARA files generated. For the above
-invocation of the command these files would be:
-
-```
-licenses/licenses_14.yara
-licenses/licenses_7.yara
-licenses/licenses_9.yara
-```
-
-and
-
-```
-rules/rules_14.yara
-rules/rules_7.yara
-rules/rules_9.yara
-```
-
-When using with YARA or compiling into a binary object the matching rules and
-licenses files should be used. To make this easier there is also another set
-of files at the top:
-
-```
-license_rules_14.yara
-license_rules_7.yara
-license_rules_9.yara
-```
-
-When compiling rules using `yarac` only one of these files should be used. When
-loading multiple rule sets (either as source or binary) in a program they
-should be loaded in their own namespace (see YARA documentation on how to do
-that) as otherwise there will be rule name clashes.
-
-# (optional) Compile YARA rules into a YARA binary rules object
-
-Although the program already saves the compiled rules to an output file they
-can also be compiled manually using the `yarac` command. For example:
-
-```console
-$ yarac /tmp/rules/license_rules_9.yara /tmp/license_rules_9.yarac
-```
-
-This will create a binary file that can be used with YARA:
-
-```console
-$ file /tmp/license_rules_9.yarac
-/tmp/license_rules_9.yarac: YARA 3.x compiled rule set development version 00
-```
-
-# Using the YARA rules
-
-There are several options to use the YARA rules. The first is to use the
-`yara` tool itself. For example to scan an unpacked BusyBox 1.37.0 archive
-(unpacked in `/tmp`):
-
-```console
-$ yara -C /tmp/license_rules_9.yarac -r /tmp/busybox-1.37.0/
-```
-
-Reporting of `yara` is very terse, even when using several of the commandline
-options. Results are also suboptimal as all preprocessing steps that were
-done on the rule creation side are not done by `yara`, meaning classifications
-can be wrong, or licenses can be missed. It's better to use the wrapper script
-called `hayaku_scanner.py`.
-
-For example:
-
-```console
-$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_9.yarac --jobs=8 -o /tmp/out
-```
 
 # Shortcomings and remedies
 
