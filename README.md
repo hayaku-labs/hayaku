@@ -50,19 +50,25 @@ Now the rules have been generated for use with YARA and are available in
 `/tmp/rules`. Also generate the copyright/URL/etc. rules as documented in
 `rules/README.md`.
 
-1. unpack a copy of BusyBox 1.37.0 in `/tmp`
+1. create a directory `/tmp/scans`
+1. unpack a copy of BusyBox 1.37.0 in `/tmp/scans`
 1. create a directory `/tmp/out`
 1. run:
 
 ```console
-$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py license-scan -i /tmp/scans/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
-or, if running every scan available:
+or, to run every scan available:
 
 ```console
-$ python hayaku_scanner.py scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py scan -i /tmp/scans/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
+
+Unpacking in a separate directory `/tmp/scans` ensures that the top level
+directory from the archive is also included in the scan results. To prevent
+files being rescanned it is advised to remove the scanned directory after a
+successful scan.
 
 Results will be in the output directory (`/tmp/output`). There are two views of
 the data:
