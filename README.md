@@ -342,6 +342,8 @@ which will print the files that took the longest time to process:
 0:00:16.762826 Scan duration /home/armijn/git/glibc/.git/objects/pack/pack-e3a4b4ba7f753fc6f8b208af61d6545261583569.pack
 ```
 
+# Funding
+
 This software was partially funded through [CodeSupply][codesupply], part of
 the [European Commission][european_commission]'s Open Internet Stack
 initiative. CodeSupply is made possible with financial support from the
