@@ -342,5 +342,21 @@ which will print the files that took the longest time to process:
 0:00:16.762826 Scan duration /home/armijn/git/glibc/.git/objects/pack/pack-e3a4b4ba7f753fc6f8b208af61d6545261583569.pack
 ```
 
+This software was partially funded through [CodeSupply][codesupply], part of
+the [European Commission][european_commission]'s Open Internet Stack
+initiative. CodeSupply is made possible with financial support from the
+European Commision's [DG Communications Networks, Content and
+Technology][dgconnect] through [Horizon Europe][horizon_europe] grant agreement
+No. [101298846][101298846].
+
+[<img src="https://nlnet.nl/image/logos/codesupply.logo.svg" alt="CodeSupply Logo" width="20%" />](https://nlnet.nl/codesupply)
+[<img src="https://edsger.eu/img/edsger.logo.svg" alt="Edsger Institute Logo" width="20%" />](https://edsger.eu)
+[<img src="https://nlnet.nl/image/logos/EC.svg" alt="Logo European Commission" width="20%" />](https://ec.europa.eu/info/departments/communications-networks-content-and-technology_en)
+
+[101298846]:https://cordis.europa.eu/project/id/101298846
+[codesupply]:https://nlnet.nl/codesupply/
+[dgconnect]:https://ec.europa.eu/info/departments/communications-networks-content-and-technology_en
+[european_commission]:https://ec.europa.eu
+[horizon_europe]:https://ec.europa.eu/programmes/horizoneurope/
 [yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
