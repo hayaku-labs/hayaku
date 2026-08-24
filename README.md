@@ -359,6 +359,6 @@ No. [101298846][101298846].
 [codesupply]:https://nlnet.nl/codesupply/
 [dgconnect]:https://ec.europa.eu/info/departments/communications-networks-content-and-technology_en
 [european_commission]:https://ec.europa.eu
-[horizon_europe]:https://ec.europa.eu/programmes/horizoneurope/
+[horizon_europe]:https://research-and-innovation.ec.europa.eu/funding/funding-opportunities/funding-programmes-and-open-calls/horizon-europe_en
 [yara]:https://virustotal.github.io/yara/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
