@@ -22,12 +22,12 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\n': '\\n'})
 
 # YARA regular expression escape sequences
-RE_ESCAPE = str.maketrans({'?': r'\?',
-                           '+': r'\+',
-                           '*': r'\*',
-                           '$': r'\$',
-                          '\\': '\\\\'})
-
+# https://yara.readthedocs.io/en/latest/writingrules.html#regular-expressions
+RE_ESCAPE = str.maketrans({'?': r'\?', '^': r'\^', '$': r'\$',
+                             '.': r'\.', '|': r'\|', '(': r'\(',
+                             ')': r'\)', '[': r'\[', ']': r'\]',
+                             '+': r'\+', '*': r'\*', '?': r'\?',
+                             '\\': '\\\\', '/': r'\/'})
 
 STRIP_CHARS = string.punctuation.replace('+', '')
 
@@ -40,18 +40,46 @@ def prepare_yara_line(keyword, counter, s):
     '''Prepare a YARA line. Depending on whether or not certain patterns are
        found these are either regular lines (with some escaping for YARA) or
        regular expressions with regular expression escaping'''
+
+    # keep track of how many extra characters were inserted
+    # This is for replacing http:// with http?://
+    s_count = 0
+    is_regex = False
+
+    # first see if this is a regex string or not
     if 'http://' in s or 'https://' in s:
-        if re.findall(RE_YEARS, s) != []:
-            s_translated = s.translate(ESCAPE)
-        else:
-            s_translated = s.translate(ESCAPE)
-    elif re.findall(RE_YEARS, s) != []:
-        s_translated = s.translate(ESCAPE)
+        is_regex = True
+
+    #if re.findall(RE_YEARS, s) != []:
+    #    is_regex = True
+
+    # Create a yara line. This is different for
+    # regex lines and "normal" lines.
+    if is_regex:
+        # First escape all characters that need to be escaped
+        # before introducing regex characters that should not
+        # be replaced.
+        s_translated = s.translate(RE_ESCAPE)
+
+        # replace all occurences of http:// with https?://
+        # so it matches both http:// and https://
+        s_count = s_translated.count(r'http:\/\/')
+        s_translated = s_translated.replace(r'http:\/\/', r'https?:\/\/')
+
+        # replace all https:// with https?://
+        # No extra characters are introduced
+        s_translated = s_translated.replace(r'https:\/\/', r'https?:\/\/')
+
+        # TODO: in many of the .LICENSE files the years are fixed
+        #if re.findall(RE_YEARS, s_translated) != []:
+        #    for r in re.findall(RE_YEARS, s_translated):
+        #        s_translated = s_translated.replace(r, r'19\d{2}|20\d{2}')
+
+        yara_line = f"        ${keyword}{counter} = /{s_translated}/ fullword\n"
     else:
         s_translated = s.translate(ESCAPE)
-
-    yara_line = f"        ${keyword}{counter} = \"{s_translated}\" fullword\n"
-    return yara_line
+        yara_line = f"        ${keyword}{counter} = \"{s_translated}\" fullword\n"
+    return (yara_line, s_count)
 
 def write_file(out_name, required_phrases, content, meta, rule_name,
                sequence_length, tags, file_size, token_overlap, words):
@@ -76,11 +104,15 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
         yara_file.write('\n    strings:\n\n')
 
         counter = 1
+        file_size_adjust = 0
 
         for s in sorted(required_phrases):
             try:
-                yara_file.write(prepare_yara_line('required', counter, s))
+                yara_line, size_adjust = prepare_yara_line('required', counter, s)
+                yara_file.write(yara_line)
                 counter += 1
+
+                file_size_adjust += size_adjust
             except Exception as e:
                 print(e, file=sys.stderr)
 
@@ -88,17 +120,22 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
 
         for s in content:
             try:
-                yara_file.write(prepare_yara_line('string', counter, s))
+                yara_line, size_adjust = prepare_yara_line('string', counter, s)
+                yara_file.write(yara_line)
                 counter += 1
+
+                file_size_adjust += size_adjust
             except Exception as e:
                 print(e, file=sys.stderr)
 
         # finally the conditions
         yara_file.write('\n    condition:\n')
 
-        # Use the length of rule_content to set a minimum file size.
-        # This effectively means that there can be no partial matches.
-        yara_file.write(f"        filesize >= {file_size} and\n")
+        # Use the length of rule_content to set a minimum file size (including
+        # the adjustments for partial matches).
+        # This effectively means that there can be no partial matches apart
+        # from http?:// and year variances.
+        yara_file.write(f"        filesize >= {file_size + file_size_adjust} and\n")
 
         if required_phrases:
             yara_file.write("        all of ($required*) and all of ($string*)\n")
