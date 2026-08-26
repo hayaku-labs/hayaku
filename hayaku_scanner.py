@@ -76,6 +76,7 @@ READ_SIZE = 10485760
 TLSH_MAXIMUM = 20971520
 
 SCANCODE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data"
+HAYAKU_URL="https://github.com/hayaku-labs/hayaku-rules/tree/main/rules"
 
 
 @click.group()
@@ -390,6 +391,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                 byte_ranges.append(new_byte_range)
                             new_byte_range = lb_value
 
+                # if there are two matches that are immediately following each
+                # other, then the byte range might be wrong. An example is when
+                # scanning 3dslicer-1.0_4.RULE
                 if new_byte_range:
                     if (new_byte_range[1] - new_byte_range[0]) == match_length:
                         byte_ranges.append(new_byte_range)
