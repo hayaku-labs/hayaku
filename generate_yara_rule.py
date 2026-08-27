@@ -79,10 +79,16 @@ def prepare_yara_line(keyword, counter, s):
         #    for r in re.findall(RE_YEARS, s_translated):
         #        s_translated = s_translated.replace(r, r'19\d{2}|20\d{2}')
 
-        yara_line = f"        ${keyword}{counter} = /{s_translated}/ fullword\n"
+        if keyword == 'required':
+            yara_line = f"        ${keyword}{counter} = /{s_translated}/ fullword private\n"
+        else:
+            yara_line = f"        ${keyword}{counter} = /{s_translated}/ fullword\n"
     else:
         s_translated = s.translate(ESCAPE)
-        yara_line = f"        ${keyword}{counter} = \"{s_translated}\" fullword\n"
+        if keyword == 'required':
+            yara_line = f"        ${keyword}{counter} = \"{s_translated}\" fullword private\n"
+        else:
+            yara_line = f"        ${keyword}{counter} = \"{s_translated}\" fullword\n"
     return (yara_line, s_count)
 
 def write_file(out_name, required_phrases, content, meta, rule_name,
