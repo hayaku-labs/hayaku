@@ -41,8 +41,13 @@ def prepare_yara_line(keyword, counter, s):
        found these are either regular lines (with some escaping for YARA) or
        regular expressions with regular expression escaping'''
 
-    # keep track of how many extra characters were inserted
-    # This is for replacing http:// with http?://
+    # keep track of how many characters are potentially "missing"
+    # This is for replacing https:// with http?://
+    #
+    # In the rules there is a check for file size and a scanned
+    # file needs to be at least this file size. If characters are
+    # removed (which is potentially the case with https:// if it
+    # matches http:// ) the file size might need to be recalculated.
     s_count = 0
     is_regex = False
 
@@ -63,11 +68,10 @@ def prepare_yara_line(keyword, counter, s):
 
         # replace all occurences of http:// with https?://
         # so it matches both http:// and https://
-        s_count = s_translated.count(r'http:\/\/')
         s_translated = s_translated.replace(r'http:\/\/', r'https?:\/\/')
 
         # replace all https:// with https?://
-        # No extra characters are introduced
+        s_count = s_translated.count(r'https:\/\/')
         s_translated = s_translated.replace(r'https:\/\/', r'https?:\/\/')
 
         # TODO: in many of the .LICENSE files the years are fixed
@@ -134,8 +138,8 @@ def write_file(out_name, required_phrases, content, meta, rule_name,
         # Use the length of rule_content to set a minimum file size (including
         # the adjustments for partial matches).
         # This effectively means that there can be no partial matches apart
-        # from http?:// and year variances.
-        yara_file.write(f"        filesize >= {file_size + file_size_adjust} and\n")
+        # from https?://
+        yara_file.write(f"        filesize >= {file_size - file_size_adjust} and\n")
 
         if required_phrases:
             yara_file.write("        all of ($required*) and all of ($string*)\n")
