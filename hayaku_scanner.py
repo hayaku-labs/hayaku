@@ -473,12 +473,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         license_detection['license_expression'] = matched_license['key']
                     license_detection['license_expression_spdx'] = license_expression_spdx
 
-                    # Now try to find the line number for the match. This is a bit
-                    # trickier, as the input has been "cleaned" and all newlines
-                    # were removed. Although the offset is known (from the detected_range
+                    # Now try to find the line number for the match in the original data.
+                    # This is a bit trickier, as the input has been "cleaned" and all newlines
+                    # and other special characters (such as '{}') were removed. Although
+                    # the offset in the cleaned data is known (from the detected_range
                     # data structure) it is most likely not correct because of the removed
-                    # characters. The offset from the match will never be more than the
-                    # actual offset in the file.
+                    # characters. The offset of the match in the cleaned data will never be
+                    # more than the offset in the original data, so it is a good starting point.
                     #
                     # For this it is necessary to find the first string that will
                     # match. The first string can be grabbed from the rule.
