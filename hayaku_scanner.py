@@ -316,6 +316,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # the byte range of the match is added to the local byte range for further
                 # processing.
                 for s in m.strings:
+                    # required phrases can be skipped
+                    if s.identifier.startswith('$required'):
+                        continue
                     for inst in s.instances:
                         inst_offset = inst.offset
                         if not byte_ranges:
