@@ -306,9 +306,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # Walk all the matched strings to find the earliest match of the first
                 # string in the license. The strings in the generated YARA rules are sorted,
                 # but these strings could appear multiple times in a file, or even in the
-                # same license text, at different offsets. The "required phrases" could appear
-                # anywhere, so it isn't guaranteed that the reported matches are in the same
-                # order.
+                # same license text, at different offsets. The "required phrases" are private
+                # strings and they will not be reported, so there is no concern that they
+                # will mess up the results.
                 #
                 # The code below weeds out the false positives by looking to see if the
                 # offset of each instance of each string that was found is at an offset
@@ -316,9 +316,6 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # the byte range of the match is added to the local byte range for further
                 # processing.
                 for s in m.strings:
-                    # required phrases can be skipped
-                    if s.identifier.startswith('$required'):
-                        continue
                     for inst in s.instances:
                         inst_offset = inst.offset
                         if not byte_ranges:
@@ -363,9 +360,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     #
                     # 1. the byte range is a continuation of a previous byte range
                     # 2. the byte range is (partially) overlapping so needs to be merged.
-                    #    An example of this is the required phrases followed by the normal
-                    #    strings. Because the required phrases are matched first they
-                    #    could also appear first in the list.
+                    #    An example is when the rules were generated with overlap.
                     # 3. the range is non-continuous. Either it is a full license text
                     #    followed by other data, or it is a false positive.
                     if lb_value[0] == new_byte_range[1] + (1 - overlap):
