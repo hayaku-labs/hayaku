@@ -240,7 +240,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
-        # match copyrights/URLs/etc. with YARA
+        # match copyrights/URLs/etc. with YARA on the unmodified content
         try:
             misc_matches = misc_rules.match(data=file_content, timeout=60)
         except yara.TimeoutError:
