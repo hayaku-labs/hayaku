@@ -36,6 +36,8 @@ HAYAKU_VERSION = "0.1"
 # side of the token), similar to what ScanCode Toolkit does.
 STRIP_CHARS = string.punctuation.replace('+', '')
 
+STRIP_CHARS_TRANSLATE = str.maketrans({x: " " for x in STRIP_CHARS})
+
 # A list of extensions for files that YARA should skip
 # although (some) hashes will be computed for them.
 #SKIP_EXTENSIONS = set(['.bz2', '.gz', '.lzma', '.xz', '.zip'])
@@ -211,6 +213,15 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 tokens = file_content.lower().decode(encoding).split()
                 encoding_successful = True
                 content = " ".join(filter(lambda x: len(x) >= 1, map(lambda x: x.strip(STRIP_CHARS).lstrip('+'), tokens)))
+
+                # Store a version of the data where all stripped characters have been
+                # replaced by a single space, but where line endings have been preserved
+
+                # split the lines, then clean the individual lines and remove superfluous
+                # space characters, and leading '+' characters, then rejoin the lines.
+                cleaned_lines = file_content.lower().decode(encoding).translate(STRIP_CHARS_TRANSLATE).splitlines()
+                cleaned_content = "\n".join(map(lambda x: " ".join(map(lambda y: y.lstrip('+'), x.split())), cleaned_lines))
+
             except UnicodeDecodeError:
                 continue
             if encoding_successful:
@@ -222,6 +233,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
+        # store all valid matches
         matches = []
         misc_matches = []
 
