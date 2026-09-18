@@ -23,11 +23,9 @@ ESCAPE = str.maketrans({'"': '\\"',
 
 # YARA regular expression escape sequences
 # https://yara.readthedocs.io/en/latest/writingrules.html#regular-expressions
-RE_ESCAPE = str.maketrans({'?': r'\?', '^': r'\^', '$': r'\$',
-                             '.': r'\.', '|': r'\|', '(': r'\(',
-                             ')': r'\)', '[': r'\[', ']': r'\]',
-                             '+': r'\+', '*': r'\*', '?': r'\?',
-                             '\\': '\\\\', '/': r'\/'})
+RE_ESCAPE = str.maketrans({'?': r'\?', '^': r'\^', '$': r'\$', '.': r'\.',
+                           '|': r'\|', '(': r'\(', ')': r'\)', '[': r'\[', ']': r'\]',
+                           '+': r'\+', '*': r'\*', '\\': '\\\\', '/': r'\/'})
 
 STRIP_CHARS = string.punctuation.replace('+', '')
 
