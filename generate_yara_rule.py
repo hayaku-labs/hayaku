@@ -91,7 +91,7 @@ def prepare_yara_line(keyword, counter, s):
 
 def write_file(out_name, required_phrases, content, meta, rule_name,
                sequence_length, tags, file_size, token_overlap, words):
-    with open(out_name, 'w') as yara_file:
+    with open(out_name, mode='w', encoding='utf-8') as yara_file:
         # first the rule name, with tags
         yara_tags = " ".join(tags)
         yara_file.write(f'rule {rule_name}: {yara_tags}\n')
@@ -408,9 +408,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                         # number of words that were matched
                         words = len(content_split)
 
-                        # write the YARA file. A few values in the "meta" section
-                        # need to be written as integers, so they are passed as separate
-                        # parameters. This is quite ugly and should be refactored TODO
+                        # write the YARA file. A few values that end up in the YARA "meta"
+                        # section need to be available as integers, so currently they are
+                        # passed as separate parameters. This is quite ugly and should be
+                        # refactored TODO
                         meta = {
                                 'original': pathlib.Path(f).stem,
                                 'origin': origin,
@@ -427,12 +428,12 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                                    len(rule_content.encode()), token_overlap, words)
 
                         # add an include statement to the top level file
-                        with open(top_level_file, 'a') as top_level:
+                        with open(top_level_file, mode='a', encoding='utf-8') as top_level:
                             top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     for sequence_length in sequence_lengths:
         top_level_file = (output_directory / f'{top_level_name}_{sequence_length}.yara').resolve()
-        with open(top_level_file, 'w') as top_level:
+        with open(top_level_file, mode='w', encoding='utf-8') as top_level:
             if rules_meta['rules']:
                 top_level.write(f'include "./rules/rules_{sequence_length}.yara"\n')
             if licenses_meta['licenses']:
@@ -442,7 +443,7 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
         # directory to make sure that the include statements work
         cwd = os.getcwd()
         os.chdir(output_directory)
-        with open(top_level_file, 'r') as top_level:
+        with open(top_level_file, mode='r', encoding='utf-8') as top_level:
             rules = yara.compile(file=top_level)
         os.chdir(cwd)
 
@@ -454,10 +455,10 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
     # so this information can be easily reused by other tools later
     # without needing access to the full ScanCode Toolkit license database
     rules_meta['count'] = len(rules_meta['rules'])
-    with open(output_directory / 'rules_meta.json', 'w') as out:
+    with open(output_directory / 'rules_meta.json', mode='w', encoding='utf-8') as out:
         json.dump(rules_meta, out, indent=2)
     licenses_meta['count'] = len(licenses_meta['licenses'])
-    with open(output_directory / 'licenses_meta.json', 'w') as out:
+    with open(output_directory / 'licenses_meta.json', mode='w', encoding='utf-8') as out:
         json.dump(licenses_meta, out, indent=2)
 
 if __name__ == "__main__":
