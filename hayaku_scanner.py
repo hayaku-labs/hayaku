@@ -220,7 +220,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # split the lines, then clean the individual lines and remove superfluous
                 # space characters, and leading '+' characters, then rejoin the lines.
                 cleaned_lines = file_content.lower().decode(encoding).translate(STRIP_CHARS_TRANSLATE).splitlines()
-                cleaned_content = "\n".join(map(lambda x: " ".join(map(lambda y: y.lstrip('+'), x.split())), cleaned_lines))
+                cleaned_content = "\n".join(map(lambda x: " ".join(map(lambda y: y.lstrip('+'), x.split())), cleaned_lines)).encode()
 
             except UnicodeDecodeError:
                 continue
@@ -486,34 +486,43 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     license_detection['license_expression_spdx'] = license_expression_spdx
 
                     # Now try to find the line number for the match in the original data.
-                    # This is a bit trickier, as the input has been "cleaned" and all newlines
-                    # and other special characters (such as '{}') were removed. Although
-                    # the offset in the cleaned data is known (from the detected_range
+                    # This is a bit trickier, as the input that YARA matched on has been
+                    # "cleaned" and all newlines and other special characters (such as '{}')
+                    # were removed.
+                    # Although the offset in the cleaned data is known (from the detected_range
                     # data structure) it is most likely not correct because of the removed
                     # characters. The offset of the match in the cleaned data will never be
-                    # more than the offset in the original data, so it is a good starting point.
+                    # more than the offset in the original data, so it is a good starting point
+                    # to begin a search.
                     #
-                    # For this it is necessary to find the first string that will
-                    # match. The first string can be grabbed from the rule.
+                    # For this it is necessary to find the first string that has
+                    # matched. The first string can be grabbed from the rule.
                     for s in m.strings:
                         if s.identifier != '$string1':
                             continue
                         start_data = s.instances[0].matched_data
                         break
 
-                    start_offset = license_buffer.find(start_data, detected_range[0])
+                    # Matching is done in two steps: first a copy of cleaned data *with*
+                    # line endings is used to find the correct starting line. Then
+                    # license_buffer is used to find the correct byte offset in the file
+                    start_offset = cleaned_content.find(start_data, detected_range[0])
                     if start_offset == -1:
                         # try again, but with a smaller search string
                         while True:
                             start_data = start_data[:len(start_data)//2]
-                            start_offset = license_buffer.find(start_data, detected_range[0])
+                            start_offset = cleaned_content.find(start_data, detected_range[0])
                             if start_offset != -1:
                                 break
                             if len(start_data) == 1:
                                 # give up as this would just give bad results
                                 break
+
                     if start_offset != -1:
-                        num_lines = max(1, len(license_buffer[:start_offset].splitlines()))
+                        # The offset of the first string is known, so determine the line
+                        # where it starts. As the line number of the data that is matched
+                        # should also be counted, its length is added to the offset.
+                        num_lines = max(1, len(cleaned_content[:start_offset+len(start_data)].splitlines()))
                         license_detection['start_line'] = num_lines
 
                         # now search for the end line
@@ -521,16 +530,16 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         end_data = m.strings[-1].instances[0].matched_data
                         len_end_data = len(end_data)
                         if end_string == '$string1':
-                            num_lines = max(1, len(license_buffer[:start_offset+len(end_data)].splitlines()))
+                            num_lines = max(1, len(cleaned_content[:start_offset+len(end_data)].splitlines()))
                             license_detection['end_line'] = num_lines
                         else:
-                            end_offset = license_buffer.find(end_data, start_offset)
+                            end_offset = cleaned_content.find(end_data, start_offset)
 
                             if end_offset == -1:
                                 # try again, but with a smaller search string
                                 while True:
                                     end_data = end_data[:len(end_data)//2]
-                                    end_offset = license_buffer.find(end_data, start_offset)
+                                    end_offset = cleaned_content.find(end_data, start_offset)
                                     if end_offset != -1:
                                         break
                                     if len(end_data) == 1:
@@ -538,8 +547,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                         break
 
                             if end_offset != -1:
-                                num_lines = max(1, len(license_buffer[:end_offset+len_end_data].splitlines()))
+                                num_lines = max(1, len(cleaned_content[:end_offset+len_end_data].splitlines()))
                                 license_detection['end_line'] = num_lines
+
                         license_detection['offset'] = start_offset
 
                     # store the matched_length in words
