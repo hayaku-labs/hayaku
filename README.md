@@ -292,9 +292,10 @@ Added:
 
 Different:
 
-* `matched_length`: this is the number of words that is matched. It seems that
-  in ScanCode Toolkit some filtering is taking place and word count isn't the
-  exact same.
+* `matched_words`: this is the number of words that is matched. It is comparable
+  to `matched_length` in ScanCode Toolkit results but it seems that in ScanCode
+  Toolkit some extra filtering is taking place and word count isn't the exact
+  same for Hayaku and ScanCode Toolkit
 
 ## License detections for referenced files
 

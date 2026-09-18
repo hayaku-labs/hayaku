@@ -552,8 +552,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
                         license_detection['offset'] = start_offset
 
-                    # store the matched_length in words
-                    license_detection['matched_length'] = m.meta['words']
+                    # store the number of matched words
+                    license_detection['matched_words'] = m.meta['words']
 
                     # rule identifier and rule URL
                     if m.meta['origin'] == 'ScanCode Toolkit':
