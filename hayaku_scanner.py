@@ -550,7 +550,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                 num_lines = max(1, len(cleaned_content[:end_offset+len_end_data].splitlines()))
                                 license_detection['end_line'] = num_lines
 
-                        license_detection['offset'] = start_offset
+                        # This is where things get interesting. The offset found using
+                        # cleaned_content is obviously incorrect. The line where the
+                        # match is found is known so it should now by fairly trivial
+                        # to find the actual offset. Disable for now. TODO.
+                        #license_detection['offset'] = start_offset
 
                     # store the number of matched words
                     license_detection['matched_words'] = m.meta['words']
