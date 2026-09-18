@@ -575,7 +575,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # * bar@example.org
                     #
                     # The results need to be post-processed to avoid overlaps
-                    if not 'email' in misc_ranges:
+                    if 'email' not in misc_ranges:
                         misc_ranges['email'] = []
                     for s in m.strings:
                         for inst in s.instances:
@@ -585,13 +585,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                             except EmailNotValidError:
                                 continue
                 if 'url' in m.tags:
-                    if not 'url' in misc_ranges:
+                    if 'url' not in misc_ranges:
                         misc_ranges['url'] = []
                     for s in m.strings:
                         for inst in s.instances:
                             pass
                 if 'copyright' in m.tags:
-                    if not 'copyright' in misc_ranges:
+                    if 'copyright' not in misc_ranges:
                         misc_ranges['copyright'] = []
                     for s in m.strings:
                         for inst in s.instances:
