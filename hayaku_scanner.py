@@ -152,14 +152,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
             if USE_HARDLINKS:
-                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+                link_name.hardlink_to(report_file)
             else:
                 link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
@@ -765,13 +764,12 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
             if USE_HARDLINKS:
-                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+                link_name.hardlink_to(report_file)
             else:
                 link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
@@ -1059,13 +1057,12 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
             if USE_HARDLINKS:
-                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+                link_name.hardlink_to(report_file)
             else:
                 link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
@@ -1240,7 +1237,6 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
         out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
         report_file = out_directory / f'{file_sha256}.json'
 
-        # symlink the results
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
