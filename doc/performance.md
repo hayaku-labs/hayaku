@@ -15,4 +15,6 @@ becoming too big.
 
 As the tool has quite some I/O (files will be read multiple times) it makes
 sense to unpack data that needs to be scanned on `tmpfs` (with the cache where
-results are written to residing on regular disk).
+results are written to residing on regular disk). To prevent running out of
+space (or inodes) it is advised to remove the unpacking directory after
+processing all files in it.
