@@ -1245,13 +1245,13 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists(follow_symlinks=False):
-            if USE_HARDLINKS:
-                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
-            else:
-                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache and report_file.exists():
+            if not link_name.exists(follow_symlinks=False):
+                if USE_HARDLINKS:
+                    link_name.hardlink_to(report_file)
+                else:
+                    link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
             if verbose:
                 scanning_end = datetime.datetime.now(datetime.UTC)
                 print(f"{scanning_end} Scanning end {source_file}")
@@ -1296,6 +1296,12 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             # TODO: test lock sanity
             fcntl.flock(outfile, fcntl.LOCK_EX)
             json.dump(file_report, outfile, indent=2)
+
+        if not link_name.exists(follow_symlinks=False):
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file)
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         scan_queue.task_done()
 
