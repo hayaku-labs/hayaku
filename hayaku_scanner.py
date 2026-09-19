@@ -80,6 +80,7 @@ TLSH_MAXIMUM = 20971520
 SCANCODE_URL="https://github.com/aboutcode-org/scancode-toolkit/tree/develop/src/licensedcode/data"
 HAYAKU_URL="https://github.com/hayaku-labs/hayaku-rules/tree/main/rules"
 
+USE_HARDLINKS=False
 
 @click.group()
 def app():
@@ -157,7 +158,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache and report_file.exists():
             if verbose:
@@ -766,7 +770,10 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache and report_file.exists():
             if verbose:
@@ -1057,7 +1064,10 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache and report_file.exists():
             if verbose:
@@ -1236,7 +1246,10 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
 
         link_name = result_directory / 'purls' / purl / rel_path
         if not link_name.exists(follow_symlinks=False):
-            link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache and report_file.exists():
             if verbose:
