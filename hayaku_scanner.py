@@ -187,7 +187,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
         # In case the file content wasn't read (because the SHA256
         # was cached) read the file. This is a bit of an ugly hack
-        # but it possibly saves recalcuting hashes in some use cases.
+        # but it possibly saves recalculating hashes in some use cases.
         if not file_content:
             with open(source_file, 'rb') as infile:
                 scanbytes = bytearray(READ_SIZE)
@@ -1154,7 +1154,7 @@ def extract_metadata(input_directory, out_directory, jobs,
                   jobs, purl, target_kwargs)
 
     # Optionally write metadata to a JSON file that can be used as a not so advanced
-    # caching mechanism for some of the scans. A typical use case would be if # extracting
+    # caching mechanism for some of the scans. A typical use case would be if extracting
     # metadata is immediately followed by a license scan or another scan and there is enough
     # trust that the data hasn't been changed in the mean time.
     if json_out:
