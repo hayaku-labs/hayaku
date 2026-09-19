@@ -149,7 +149,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 scan_queue.task_done()
                 continue
 
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / file_sha256[3]
         report_file = out_directory / f'{file_sha256}.json'
 
         if rel_path.parent != '':
@@ -761,7 +761,7 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
                 scan_queue.task_done()
                 continue
 
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / file_sha256[3]
         report_file = out_directory / f'{file_sha256}.json'
 
         if rel_path.parent != '':
@@ -1054,7 +1054,7 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
             continue
 
         file_sha256 = hash_results['sha256']
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / file_sha256[3]
         report_file = out_directory / f'{file_sha256}.json'
 
         if rel_path.parent != '':
@@ -1234,7 +1234,7 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
                 scan_queue.task_done()
                 continue
 
-        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2]
+        out_directory = result_directory / 'sha256' / file_sha256[0] / file_sha256[1] / file_sha256[2] / file_sha256[3]
         report_file = out_directory / f'{file_sha256}.json'
 
         if rel_path.parent != '':
