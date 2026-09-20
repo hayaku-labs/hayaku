@@ -1077,13 +1077,15 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists(follow_symlinks=False):
-            if USE_HARDLINKS:
-                link_name.hardlink_to(report_file)
-            else:
-                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
+        if not cache and USE_HARDLINKS:
+            link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
+            if not link_name.exists(follow_symlinks=False):
+                if USE_HARDLINKS:
+                    link_name.hardlink_to(report_file)
+                else:
+                    link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
             if verbose:
                 scanning_end = datetime.datetime.now(datetime.UTC)
                 print(f"{scanning_end} Scanning end {source_file}")
@@ -1128,6 +1130,12 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
             print(f"{scanning_end} Scanning end {source_file}")
             print(f"{scanning_end-scanning_start} Scan duration {source_file}")
             sys.stdout.flush()
+
+        if not link_name.exists(follow_symlinks=False):
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file)
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         scan_queue.task_done()
 
