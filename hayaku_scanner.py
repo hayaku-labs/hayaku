@@ -156,14 +156,14 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not cache and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
-
-        # Make sure that the files are kept in sync: report_file is always
-        # leading, so if it doesn't exist, then link_name should also not
-        # exist. This is only true when using hardlinks.
-        if not report_file.exists() and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
+        if USE_HARDLINKS:
+            # Make sure that the files are kept in sync: report_file is always
+            # leading, so if it doesn't exist, then link_name should also not
+            # exist. This is only true when using hardlinks.
+            if not report_file.exists():
+                link_name.unlink(missing_ok=True)
+            if not cache:
+                link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
@@ -784,14 +784,14 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not cache and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
-
-        # Make sure that the files are kept in sync: report_file is always
-        # leading, so if it doesn't exist, then link_name should also not
-        # exist. This is only true when using hardlinks.
-        if not report_file.exists() and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
+        if USE_HARDLINKS:
+            # Make sure that the files are kept in sync: report_file is always
+            # leading, so if it doesn't exist, then link_name should also not
+            # exist. This is only true when using hardlinks.
+            if not report_file.exists():
+                link_name.unlink(missing_ok=True)
+            if not cache:
+                link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
@@ -1091,14 +1091,14 @@ def get_metadata(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not cache and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
-
-        # Make sure that the files are kept in sync: report_file is always
-        # leading, so if it doesn't exist, then link_name should also not
-        # exist. This is only true when using hardlinks.
-        if not report_file.exists() and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
+        if USE_HARDLINKS:
+            # Make sure that the files are kept in sync: report_file is always
+            # leading, so if it doesn't exist, then link_name should also not
+            # exist. This is only true when using hardlinks.
+            if not report_file.exists():
+                link_name.unlink(missing_ok=True)
+            if not cache:
+                link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
@@ -1286,14 +1286,14 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not cache and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
-
-        # Make sure that the files are kept in sync: report_file is always
-        # leading, so if it doesn't exist, then link_name should also not
-        # exist. This is only true when using hardlinks.
-        if not report_file.exists() and USE_HARDLINKS:
-            link_name.unlink(missing_ok=True)
+        if USE_HARDLINKS:
+            # Make sure that the files are kept in sync: report_file is always
+            # leading, so if it doesn't exist, then link_name should also not
+            # exist. This is only true when using hardlinks.
+            if not report_file.exists():
+                link_name.unlink(missing_ok=True)
+            if not cache:
+                link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
