@@ -156,13 +156,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
-        if not link_name.exists(follow_symlinks=False):
-            if USE_HARDLINKS:
-                link_name.hardlink_to(report_file)
-            else:
-                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
 
         if cache and report_file.exists():
+            if not link_name.exists(follow_symlinks=False):
+                if USE_HARDLINKS:
+                    link_name.hardlink_to(report_file)
+                else:
+                    link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
             if verbose:
                 scanning_end = datetime.datetime.now(datetime.UTC)
                 print(f"{scanning_end} Scanning end {source_file}")
@@ -173,6 +173,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
         # skip some known extensions, mostly archives
         if source_file.suffix.lower() in SKIP_EXTENSIONS:
+            # TODO: log that a file was skipped
             if verbose:
                 scanning_end = datetime.datetime.now(datetime.UTC)
                 print(f"{scanning_end} Scanning end {source_file}")
@@ -231,6 +232,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 break
 
         if not encoding_successful:
+            # TODO: log that there was an error
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'decoding failed', 'reason': 'encoding'}
             scan_queue.task_done()
@@ -250,6 +252,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             # in U-Boot git 4433253ecf2041f9362a763bb6cb79960921ac7e
             matches = rules.match(data=content.encode(encoding), timeout=60)
         except yara.TimeoutError:
+            # TODO: log that there was an error
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
             scan_queue.task_done()
@@ -623,6 +626,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             fcntl.flock(outfile, fcntl.LOCK_EX)
             json.dump(file_report, outfile, indent=2)
 
+        if not link_name.exists(follow_symlinks=False):
+            if USE_HARDLINKS:
+                link_name.hardlink_to(report_file)
+            else:
+                link_name.symlink_to(report_file.relative_to(link_name.parent, walk_up=True))
         if verbose:
             scanning_end = datetime.datetime.now(datetime.UTC)
             print(f"{scanning_end} Scanning end {source_file}")
