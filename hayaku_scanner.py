@@ -156,6 +156,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
+        if not cache and USE_HARDLINKS:
+            link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
@@ -775,9 +777,8 @@ def get_symbols(scan_queue, input_directory, result_directory, **kwargs):
         if rel_path.parent != '':
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
         link_name = result_directory / 'purls' / purl / rel_path
-        if link_name.exists(follow_symlinks=False) and not cache:
-            if USE_HARDLINKS:
-                link_name.unlink()
+        if not cache and USE_HARDLINKS:
+            link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
@@ -1257,6 +1258,8 @@ def parse_file(scan_queue, input_directory, result_directory, **kwargs):
             (result_directory / 'purls' / purl / rel_path.parent).mkdir(parents=True, exist_ok=True)
 
         link_name = result_directory / 'purls' / purl / rel_path
+        if not cache and USE_HARDLINKS:
+            link_name.unlink(missing_ok=True)
 
         if cache and report_file.exists():
             if not link_name.exists(follow_symlinks=False):
