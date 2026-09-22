@@ -17,6 +17,8 @@ import string
 import subprocess
 import sys
 
+from importlib.metadata import version
+
 # external dependencies
 import click
 import packageurl
@@ -95,9 +97,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     cached_json = kwargs.get('cached_json')
     purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
+    yara_x_version = version('yara-x')
 
     tool_versions = {'python': sys.version,
-                     #'yara': yara.__version__,
+                     'yara-x': yara_x_version
                     }
 
     licenses_meta = kwargs.get('licenses_meta')
