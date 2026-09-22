@@ -22,7 +22,7 @@ Furthermore, a few Python dependencies need to be installed:
 
 1. `click`
 1. `python-frontmatter`
-1. `yara-python`
+1. `yara-x`
 
 (also see `requirements.txt` for an always up to date list)
 
@@ -103,10 +103,10 @@ The program can take multiple token sequence lengths as a parameter, for
 example:
 
 ```console
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 9
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 316ce597fb5c45becc9a5a6d6fd535924f9640d1 -s 7 -s 14 -s 40
 ```
 
-would generate sets of rules for token sequence lengths 7, 9 and 14. The
+would generate sets of rules for token sequence lengths 7, 14 and 40. The
 program creates a set of YARA files for every token sequence length.
 
 The input is first cleaned up, meaning excessive whitespace and almost all
@@ -122,7 +122,7 @@ also be from another origin (note: `generate_yara_rule.py` assumes a specific
 directory structure). This can be recorded by using the `--origin` parameter:
 
 ```
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 7 -s 14 -s 9 --origin="Hayaku"
+$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 7 -s 14 -s 40 --origin="Hayaku"
 ```
 
 The `--origin` parameter can contain ASCII letters and digits, as well as
@@ -138,16 +138,16 @@ invocation of the command these files would be:
 
 ```
 licenses/licenses_14.yara
+licenses/licenses_40.yara
 licenses/licenses_7.yara
-licenses/licenses_9.yara
 ```
 
 and
 
 ```
 rules/rules_14.yara
+rules/rules_40.yara
 rules/rules_7.yara
-rules/rules_9.yara
 ```
 
 When using with YARA or compiling into a binary object the matching rules and
@@ -156,49 +156,49 @@ of files at the top:
 
 ```
 license_rules_14.yara
+license_rules_40.yara
 license_rules_7.yara
-license_rules_9.yara
 ```
 
-When compiling rules using `yarac` only one of these files should be used. When
-loading multiple rule sets (either as source or binary) in a program they
+When compiling rules using `yr compile` only one of these files should be used.
+When loading multiple rule sets (either as source or binary) in a program they
 should be loaded in their own namespace (see YARA documentation on how to do
 that) as otherwise there will be rule name clashes.
 
 # (optional) Compile YARA rules into a YARA binary rules object
 
 Although the program already saves the compiled rules to an output file they
-can also be compiled manually using the `yarac` command. For example:
+can also be compiled manually using the `yr compile` command. For example:
 
 ```console
-$ yarac /tmp/rules/license_rules_9.yara /tmp/license_rules_9.yarac
+$ yr compile --include-dir=/tmp/rules /tmp/rules/license_rules_40.yara -o /tmp/license_rules_40.yarac
 ```
 
 This will create a binary file that can be used with YARA:
 
 ```console
-$ file /tmp/license_rules_9.yarac
-/tmp/license_rules_9.yarac: YARA 3.x compiled rule set development version 00
+$ file /tmp/license_rules_40.yarac
+/tmp/license_rules_40.yarac: YARA 3.x compiled rule set created with version 3.3.0
 ```
 
 # Using the YARA rules
 
 There are several options to use the YARA rules. The first is to use the
-`yara` tool itself. For example to scan an unpacked BusyBox 1.37.0 archive
+`yr` tool itself. For example to scan an unpacked BusyBox 1.37.0 archive
 (unpacked in `/tmp`):
 
 ```console
-$ yara -C /tmp/license_rules_9.yarac -r /tmp/busybox-1.37.0/
+$ yr scan -r -C /tmp/license_rules_40.yarac /tmp/busybox-1.37.0/
 ```
 
-Reporting of `yara` is very terse, even when using several of the commandline
-options. Results are also suboptimal as all preprocessing steps that were
-done on the rule creation side are not done by `yara`, meaning classifications
-can be wrong, or licenses can be missed. It's better to use the wrapper script
-called `hayaku_scanner.py`.
+Reporting of `yr scan` is very terse, even when using several of the
+commandline options. Results are also suboptimal as all preprocessing steps
+that were done on the rule creation side are not done by `yr scan`, meaning
+classifications can be wrong, or licenses can be missed. It's better to use the
+wrapper script called `hayaku_scanner.py`.
 
 For example:
 
 ```console
-$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_9.yarac --jobs=8 -o /tmp/out
+$ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_40.yarac --jobs=8 -o /tmp/out
 ```
