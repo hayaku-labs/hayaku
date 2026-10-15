@@ -5,10 +5,10 @@
         "homepage": "https://github.com/NixOS/nixpkgs",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "a32edd7654519351e48e80372a928df336394670",
-        "sha256": "0dc16crrqxp07nr2nwmv9ph30cb0nnq8zld5syq6p5f65c1pqd26",
+        "rev": "319e4cebef10cbb636c6ea392137b52ad105336a",
+        "sha256": "1x6370kx535xibp5vrfd281b9ywn8bxfyki2b11b3vmx8pqm6n5p",
         "type": "tarball",
-        "url": "https://github.com/NixOS/nixpkgs/archive/a32edd7654519351e48e80372a928df336394670.tar.gz",
+        "url": "https://github.com/NixOS/nixpkgs/archive/319e4cebef10cbb636c6ea392137b52ad105336a.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     }
 }
