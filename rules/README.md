@@ -13,5 +13,5 @@ rules.
 To turn it into a rule file that can be used by the scan scripts compile it:
 
 ```
-$ yarac misc_rules.yara misc_rules.yarac
+$ yr compile misc_rules.yara -o misc_rules.yarac
 ```
