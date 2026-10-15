@@ -43,10 +43,13 @@ job in a CI/CD system (for example).
 ```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 40 -t 0
 ```
-or any other token sequence length (a length of 40 is recommended). This will
-take some time, depending on which sequence lengths are used. The `-s` option
-can be used multiple times to create multiple sets of rules (one for each
-sequence length).
+
+or any other token sequence length (a length of 40 is recommended) and the
+correct Git hash. This will take some time, depending on which sequence lengths
+are used. The `-s` option can be used multiple times to create multiple sets of
+rules (one for each sequence length). The `-t` option is to set the token
+overlap length. Setting this to 0 (in combination with sequence length 40) will
+work well enough.
 
 Now the rules have been generated for use with YARA-X and are available in
 `/tmp/rules`. Also generate the copyright/URL/etc. rules as documented in
