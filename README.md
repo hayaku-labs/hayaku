@@ -58,13 +58,13 @@ Now the rules have been generated for use with YARA-X and are available in
 1. run:
 
 ```console
-$ python hayaku_scanner.py license-scan -i /tmp/scans/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py license-scan -i /tmp/scans/ -r /tmp/rules/license_rules_40.yarac -m rules/misc_rules.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 or, to run every scan available:
 
 ```console
-$ python hayaku_scanner.py scan -i /tmp/scans/ -r /tmp/rules/license_rules_40.yarac -m rules/misc.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
+$ python hayaku_scanner.py scan -i /tmp/scans/ -r /tmp/rules/license_rules_40.yarac -m rules/misc_rules.yarac --jobs=8 -o /tmp/out --purl=pkg:sid/busybox.net/busybox@1.37.0
 ```
 
 Unpacking in a separate directory `/tmp/scans` ensures that the top level
