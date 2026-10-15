@@ -1,30 +1,36 @@
 # YARA
 
-[YARA][yara] is a rule engine used in malware detection. It has become an
+[YARA-X][yara-x] is a rule engine used in malware detection. It has become an
 industry standard and nearly every malware detection tool can use YARA rules.
-Although primarily used for binary files it can also be used for checking text
-files. YARA rules can be generated from ScanCode Toolkit rule files with
-different levels of fidelity. Tuning the fidelity knob is something that
-ScanCode Toolkit doesn't offer, but with YARA rule files can be generated from
-"very certain" to "crapshot".
+Although primarily used for binary files YARA-X can also be used for checking
+text files quite effectively. YARA rules can be generated from ScanCode Toolkit
+rule files with different levels of fidelity. Tuning the fidelity knob is
+something that ScanCode Toolkit doesn't offer, but with YARA rule files can be
+generated from "very certain" to "crapshot".
+
+Currently Hayaki generates rules that are "very certain".
 
 # Generate YARA rules
 
-To run `generate_yara_rule.py` a Git checkout of ScanCode Toolkit is needed.
-The reason the Git checkout is needed is to determine the Git commit hash of
-the top level directory, as this will be stored in every rule, so it is easy
-to see from which version of the ScanCode Toolkit rules were used to create
-the YARA rules. Note: the `generate_yara_rule.py` script will not run `git`
-to determine the Git revision, so if the Git revision is known it isn't
-necessary that a Git checkout of ScanCode Toolkit is used.
-
-Furthermore, a few Python dependencies need to be installed:
+First, a few Python dependencies need to be installed:
 
 1. `click`
 1. `python-frontmatter`
 1. `yara-x`
 
-(also see `requirements.txt` for an always up to date list)
+(also see `requirements.txt` for an always up to date list or use Nix)
+
+Rules are generated using the `generate_yara_rule.py` script. This script takes
+a few parameters, including a Git commit hash, which will be stored in every
+rule, so it is easy to see from which version of the ScanCode Toolkit rules
+were used to create the YARA rules.
+
+The easiest to determine this is to use a Git checkout of ScanCode Toolkit and
+run the following command in the root of the Git checkout:
+
+```
+$ git log HEAD -n 1 --pretty='format:%H'
+```
 
 Then the `generate_yara_rule.py` can be run as follows:
 
@@ -108,10 +114,13 @@ $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ 
 
 would generate sets of rules for token sequence lengths 7, 14 and 40. The
 program creates a set of YARA files for every token sequence length.
+Experience shows that a token sequence length of 40 and a sequence overlap of
+0 seems to be the sweet spot regarding accuracy and speed.
 
-The input is first cleaned up, meaning excessive whitespace and almost all
-punctuation has been removed, plus everything has been converted to lower case
-characters. This is similar to what ScanCode Toolkit does.
+Before the rule is generated the contents are first cleaned up, meaning
+excessive whitespace and almost all punctuation will be removed, plus
+everything will be converted to lower case characters. This is similar to what
+ScanCode Toolkit does during scanning, and it seems to be a sound approach.
 
 After generating the rules the program compiles the YARA rule files into a
 binary YARA object, making scanning more efficient. Manually compiling rules
@@ -128,7 +137,8 @@ $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ 
 The `--origin` parameter can contain ASCII letters and digits, as well as
 spaces, hyphens and underscores, but no other characters.
 
-Merging of rule sets from different origins is currently not yet possible.
+Merging of rule sets from different origins is currently not yet possible but
+will be added in the (near) future.
 
 ## YARA result files locations
 
@@ -202,3 +212,5 @@ For example:
 ```console
 $ python hayaku_scanner.py license-scan -i /tmp/busybox-1.37.0/ -r /tmp/rules/license_rules_40.yarac --jobs=8 -o /tmp/out
 ```
+
+[yara-x]:https://virustotal.github.io/yara-x/
