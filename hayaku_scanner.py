@@ -118,6 +118,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     scanner = yara_x.Scanner(rules)
     scanner.set_timeout(60)
 
+    misc_scanner = yara_x.Scanner(misc_rules)
+    misc_scanner.set_timeout(60)
+
     while True:
         source_file = scan_queue.get()
 
@@ -277,10 +280,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             scan_queue.task_done()
             continue
 
-        # match copyrights/URLs/etc. with YARA on the unmodified content
+        # match copyrights/URLs/etc. with YARA on the *unmodified* content
         if misc_rules:
             try:
-                misc_matches = misc_rules.match(data=file_content, timeout=60)
+                misc_matches = misc_scanner.scan(file_content)
             except yara_x.TimeoutError:
                 pass
 
@@ -604,7 +607,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             except KeyError:
                 file_report['license_detections'] = license_detections
 
-        if misc_matches:
+        if misc_matches or False:
             if verbose:
                 print(f"Misc match found for {source_file}")
                 sys.stdout.flush()
