@@ -6,4 +6,4 @@ python-frontmatter
 py-tlsh
 tree-sitter
 tree-sitter-language-pack
-yara-python
+yara-x

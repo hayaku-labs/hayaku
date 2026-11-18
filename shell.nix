@@ -14,14 +14,14 @@ let
     tlsh
     tree-sitter
     tree-sitter-language-pack
-    yara-python
+    yara-x
   ]);
     
 in
 pkgs.mkShell {
   buildInputs = with pkgs; [
     my-python
-    yara
+    yara-x
   ];
 
 

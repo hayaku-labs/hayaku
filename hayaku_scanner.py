@@ -17,6 +17,8 @@ import string
 import subprocess
 import sys
 
+from importlib.metadata import version
+
 # external dependencies
 import click
 import packageurl
@@ -25,7 +27,7 @@ import pygments.lexers
 import tlsh
 import tree_sitter
 import tree_sitter_language_pack
-import yara
+import yara_x
 
 from email_validator import validate_email, EmailNotValidError
 
@@ -95,19 +97,29 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
     cached_json = kwargs.get('cached_json')
     purl = kwargs.get('purl')
     verbose = kwargs.get('verbose')
+    yara_x_version = version('yara-x')
 
     tool_versions = {'python': sys.version,
-                     'yara': yara.__version__,
+                     'yara-x': yara_x_version
                     }
 
     licenses_meta = kwargs.get('licenses_meta')
     rules_meta = kwargs.get('rules_meta')
 
-    # load YARA rules for licenses and rules
-    rules = yara.load(rules_file)
+    with open(rules_file, 'rb') as r:
+        rules = yara_x.Rules.deserialize_from(r)
 
-    # load YARA rules for licenses and rules
-    misc_rules = yara.load(misc_rules_file)
+    if misc_rules_file:
+        with open(misc_rules_file, 'rb') as r:
+            misc_rules = yara_x.Rules.deserialize_from(r)
+    else:
+        misc_rules = None
+
+    scanner = yara_x.Scanner(rules)
+    scanner.set_timeout(60)
+
+    misc_scanner = yara_x.Scanner(misc_rules)
+    misc_scanner.set_timeout(60)
 
     while True:
         source_file = scan_queue.get()
@@ -250,6 +262,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
         matches = []
         misc_matches = []
 
+        scanner_data = content.encode(encoding)
+
         # match licenses with YARA
         try:
             # first encode the data again to avoid the reported offsets possibly
@@ -258,19 +272,20 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             # after decoding with he 'latin-1' encoding.
             # Example: ./drivers/video/fonts/cantoraone_regular.ttf
             # in U-Boot git 4433253ecf2041f9362a763bb6cb79960921ac7e
-            matches = rules.match(data=content.encode(encoding), timeout=60)
-        except yara.TimeoutError:
+            matches = scanner.scan(scanner_data)
+        except yara_x.TimeoutError:
             # TODO: log that there was an error
             scan_meta['success'] = False
             scan_meta['error'] = {'message': 'YARA timeout error', 'reason': 'time out'}
             scan_queue.task_done()
             continue
 
-        # match copyrights/URLs/etc. with YARA on the unmodified content
-        try:
-            misc_matches = misc_rules.match(data=file_content, timeout=60)
-        except yara.TimeoutError:
-            pass
+        # match copyrights/URLs/etc. with YARA on the *unmodified* content
+        if misc_rules:
+            try:
+                misc_matches = misc_scanner.scan(file_content)
+            except yara_x.TimeoutError:
+                pass
 
         # Create a report similar to ScanCode Toolkit
         # for every single file. See README.md for the differences
@@ -302,8 +317,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             # For successful matches record some more metadata about the rules.
             # As all rules are coming from the same rule set this will be the same
             # for all the rules.
-            file_report['token_sequence'] = matches[0].meta['sequence']
-            file_report['token_overlap'] = matches[0].meta['overlap']
+            for m in matches.matching_rules:
+                meta = dict(m.metadata)
+                file_report['token_sequence'] = meta['sequence']
+                file_report['token_overlap'] = meta['overlap']
+                break
 
             # As multiple licenses can be found and need to be reported
             # keep track of whatever was found.
@@ -321,9 +339,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
             # Walk the results. Prefer the biggest licenses first (be greedy!).
             # This works because all the matches are exact matches.
-            for m in sorted(matches, key=lambda x: x.meta['size'], reverse=True):
-                match_length = m.meta['size']
-                overlap = m.meta['overlap']
+            for m in sorted(matches.matching_rules, key=lambda x: dict(x.metadata)['size'], reverse=True):
+                meta = dict(m.metadata)
+                match_length = meta['size']
+                overlap = meta['overlap']
 
                 # also store a local byte range for the license matches
                 # to help find if matches are continuous.
@@ -341,13 +360,13 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                 # that is already covered by another license text. If it isn't found, then
                 # the byte range of the match is added to the local byte range for further
                 # processing.
-                for s in m.strings:
-                    for inst in s.instances:
+                for p in m.patterns:
+                    for inst in p.matches:
                         inst_offset = inst.offset
                         if not byte_ranges:
                             # No previous license text was found, so add
                             # the data to the local byte range.
-                            local_byte_range.append((inst_offset, inst_offset + inst.matched_length))
+                            local_byte_range.append((inst_offset, inst_offset + inst.length))
                             continue
 
                         # Check the offset of each instance of the found string to
@@ -360,7 +379,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                                 break
                         if found:
                             continue
-                        local_byte_range.append((inst_offset, inst_offset + inst.matched_length))
+                        local_byte_range.append((inst_offset, inst_offset + inst.length))
 
                 # If no local byte range was found (meaning that every token sequence
                 # of the license text was covered) then the match was a false positive.
@@ -428,7 +447,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
 
                 # Now create the actual reports for all the licenses.
                 # First get the name of the rule that matched
-                matched_rule = m.meta['original']
+                matched_rule = meta['original']
 
                 # search for the license metadata of the matched rule depending on
                 # the tag recorded in the match. Each rule has an associated tag:
@@ -440,7 +459,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # JSON metadata.
                     license_for_rule = rules_meta['rules'][matched_rule]['license_expression']
 
-                    if m.meta['origin'] == 'ScanCode Toolkit':
+                    if meta['origin'] == 'ScanCode Toolkit':
                         original_rule = f'{matched_rule}.RULE'
                         rule_url = f"{SCANCODE_URL}/rules/{original_rule}"
 
@@ -481,7 +500,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     # A higher level script should merge these license detections.
                     referenced_filenames = rules_meta['rules'][matched_rule].get('referenced_filenames', [])
                 elif 'from_license' in m.tags:
-                    if m.meta['origin'] == 'ScanCode Toolkit':
+                    if meta['origin'] == 'ScanCode Toolkit':
                         original_rule = f'{matched_rule}.LICENSE'
                         rule_url = f"{SCANCODE_URL}/licenses/{original_rule}"
 
@@ -511,10 +530,11 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                     #
                     # For this it is necessary to find the first string that has
                     # matched. The first string can be grabbed from the rule.
-                    for s in m.strings:
+                    for s in m.patterns:
                         if s.identifier != '$string1':
                             continue
-                        start_data = s.instances[0].matched_data
+                        start_match = s.matches[0]
+                        start_data = scanner_data[start_match.offset:start_match.offset+start_match.length]
                         break
 
                     # Matching is done in two steps: first a copy of cleaned data *with*
@@ -540,8 +560,9 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         license_detection['start_line'] = num_lines
 
                         # now search for the end line
-                        end_string = m.strings[-1].identifier
-                        end_data = m.strings[-1].instances[0].matched_data
+                        end_string = m.patterns[-1].identifier
+                        end_match = m.patterns[-1].matches[0]
+                        end_data = scanner_data[end_match.offset:end_match.offset+end_match.length]
                         len_end_data = len(end_data)
                         if end_string == '$string1':
                             num_lines = max(1, len(cleaned_content[:start_offset+len(end_data)].splitlines()))
@@ -571,10 +592,10 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
                         #license_detection['offset'] = start_offset
 
                     # store the number of matched words
-                    license_detection['matched_words'] = m.meta['words']
+                    license_detection['matched_words'] = meta['words']
 
                     # rule identifier and rule URL
-                    if m.meta['origin'] == 'ScanCode Toolkit':
+                    if meta['origin'] == 'ScanCode Toolkit':
                         license_detection['rule_identifier'] = original_rule
                         license_detection['rule_url'] = rule_url
 
@@ -586,7 +607,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             except KeyError:
                 file_report['license_detections'] = license_detections
 
-        if misc_matches:
+        if misc_matches or False:
             if verbose:
                 print(f"Misc match found for {source_file}")
                 sys.stdout.flush()
@@ -655,7 +676,8 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
               type=click.Path(exists=True, path_type=pathlib.Path, file_okay=False))
 @click.option('--rules', '-r', 'rules_file', required=True, help='compiled YARA rules file',
               type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
-@click.option('--misc-rules', '-m', 'misc_rules_file', required=True,
+#@click.option('--misc-rules', '-m', 'misc_rules_file', required=True,
+@click.option('--misc-rules', '-m', 'misc_rules_file',
               help='compiled misc YARA rules file (copyright, etc)',
               type=click.Path(exists=True, path_type=pathlib.Path, dir_okay=False, readable=True))
 @click.option('-j', '--jobs', default=1, type=click.IntRange(min=1),
@@ -679,18 +701,23 @@ def license_scan(input_directory, out_directory, rules_file, misc_rules_file,
         print(f"{out_directory} is not a directory, exiting.", file=sys.stderr)
         sys.exit(1)
 
-    # try to load the rules with YARA to see if it can be succesfully loaded
+    # try to load the rules with YARA to see if it can be
+    # succesfully loaded as a sanity check.
+    '''
     try:
-        rules = yara.load(str(rules_file))
-    except yara.Error as e:
+        with open(rules_file, 'rb') as r:
+            rules = yara_x.Rules.deserialize_from(r)
+    except OSError as e:
         print(e, file=sys.stderr)
         sys.exit(1)
+    '''
 
     if misc_rules_file:
         # try to load the rules with YARA to see if it can be succesfully loaded
         try:
-            rules = yara.load(str(misc_rules_file))
-        except yara.Error as e:
+            with open(misc_rules_file, 'rb') as r:
+                misc_rules = yara_x.Rules.deserialize_from(r)
+        except OSError as e:
             print(e, file=sys.stderr)
             sys.exit(1)
 
@@ -724,8 +751,8 @@ def license_scan(input_directory, out_directory, rules_file, misc_rules_file,
 
     purl = cleanup_purl(purl)
 
-    target_kwargs = {'comments_only': comments_only, 'rules_file': str(rules_file),
-                     'misc_rules_file': str(misc_rules_file), 'cache': cache, 'purl': purl,
+    target_kwargs = {'comments_only': comments_only, 'rules_file': rules_file,
+                     'misc_rules_file': misc_rules_file, 'cache': cache, 'purl': purl,
                      'verbose': verbose, 'cached_json': cached_json,
                      'licenses_meta': licenses_meta, 'rules_meta': rules_meta}
 

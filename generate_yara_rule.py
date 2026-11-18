@@ -13,7 +13,7 @@ import sys
 
 import click
 import frontmatter
-import yara
+import yara_x
 
 # YARA escape sequences
 ESCAPE = str.maketrans({'"': '\\"',
@@ -21,11 +21,13 @@ ESCAPE = str.maketrans({'"': '\\"',
                         '\t': '\\t',
                         '\n': '\\n'})
 
-# YARA regular expression escape sequences
+# YARA/YARA-X regular expression escape sequences
 # https://yara.readthedocs.io/en/latest/writingrules.html#regular-expressions
+# https://virustotal.github.io/yara-x/docs/writing_rules/regular-expressions/
 RE_ESCAPE = str.maketrans({'?': r'\?', '^': r'\^', '$': r'\$', '.': r'\.',
                            '|': r'\|', '(': r'\(', ')': r'\)', '[': r'\[', ']': r'\]',
-                           '+': r'\+', '*': r'\*', '\\': '\\\\', '/': r'\/'})
+                           '+': r'\+', '*': r'\*', '\\': '\\\\', '/': r'\/',
+                           '{': r'\{', '}': r'\}'})
 
 STRIP_CHARS = string.punctuation.replace('+', '')
 
@@ -432,24 +434,27 @@ def main(input_directory, output_directory, git_revision, sequence_lengths,
                             top_level.write(f'include "./{sequence_length}/{pathlib.Path(f).with_suffix('.yara')}"\n')
 
     for sequence_length in sequence_lengths:
+        compiler = yara_x.Compiler()
+        #compiler.new_namespace("scancode")
+        compiler.add_include_dir(str(output_directory))
+
         top_level_file = (output_directory / f'{top_level_name}_{sequence_length}.yara').resolve()
+
         with open(top_level_file, mode='w', encoding='utf-8') as top_level:
             if rules_meta['rules']:
                 top_level.write(f'include "./rules/rules_{sequence_length}.yara"\n')
+                compiler.add_source(f'include "./rules/rules_{sequence_length}.yara"\n')
             if licenses_meta['licenses']:
                 top_level.write(f'include "./licenses/licenses_{sequence_length}.yara"')
+                compiler.add_source(f'include "./licenses/licenses_{sequence_length}.yara"')
 
-        # compile each rule set after changing to the rules
-        # directory to make sure that the include statements work
-        cwd = os.getcwd()
-        os.chdir(output_directory)
-        with open(top_level_file, mode='r', encoding='utf-8') as top_level:
-            rules = yara.compile(file=top_level)
-        os.chdir(cwd)
+        # compile the rules
+        rules = compiler.build()
 
-        # save the compiled rules
+        # save the compiled rules into a separate file
         out_file = output_directory / f'{top_level_name}_{sequence_length}.yarac'
-        rules.save(str(out_file))
+        with open(out_file, mode='wb') as top_level:
+            rules.serialize_into(top_level)
 
     # now write the metadata from the rules and licenses to JSON files
     # so this information can be easily reused by other tools later

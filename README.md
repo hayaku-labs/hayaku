@@ -8,7 +8,7 @@ of results through aggressive caching.
 The Hayaku scanner builds on top of existing and well proven technologies:
 
 1. ScanCode Toolkit's extensive collection of license scanning rules
-1. YARA as the rule engine
+1. [YARA-X][yara-x] as the rule engine
 1. `xgettext` and `ctags` for extraction of symbols
 1. tree-sitter for parsing file structure
 
@@ -33,7 +33,7 @@ job in a CI/CD system (for example).
 
 1. install Python packages `click`, `packageurl-python`, `Pygments`,
   `python-frontmatter`, `py-tlsh`, `tree-sitter`, `tree-sitter-language-pack`
-   and `yara-python` (also see `requirements.txt`)
+   and `yara-x` (also see `requirements.txt`)
 1. install `ctags` and `xgettext`
 1. make a Git clone of scancode-toolkit (for example in `~git/`) and determine
    the Git hash of the latest commit
@@ -43,12 +43,15 @@ job in a CI/CD system (for example).
 ```console
 $ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 40 -t 0
 ```
-or any other token sequence length (a length of 40 is recommended). This will
-take some time, depending on which sequence lengths are used. The `-s` option
-can be used multiple times to create multiple sets of rules (one for each
-sequence length).
 
-Now the rules have been generated for use with YARA and are available in
+or any other token sequence length (a length of 40 is recommended) and the
+correct Git hash. This will take some time, depending on which sequence lengths
+are used. The `-s` option can be used multiple times to create multiple sets of
+rules (one for each sequence length). The `-t` option is to set the token
+overlap length. Setting this to 0 (in combination with sequence length 40) will
+work well enough.
+
+Now the rules have been generated for use with YARA-X and are available in
 `/tmp/rules`. Also generate the copyright/URL/etc. rules as documented in
 `rules/README.md`.
 
@@ -112,12 +115,12 @@ There are a few possible remedies:
 
 ## Ignoring the order of tokens
 
-YARA ignores the order in which tokens appear. Currently the rule text is split
-into sequences of tokens and each token sequence is searched independently from
-other token sequences. Token sequences can be created with different lengths.
-The default token sequence length is a single word, which is quite inefficient
-and can lead to mismatches or different matches than what ScanCode Toolkit
-produces.
+YARA-X ignores the order in which tokens appear. Currently the rule text is
+split into sequences of tokens and each token sequence is searched
+independently from other token sequences. Token sequences can be created with
+different lengths.  The default token sequence length is a single word, which
+is quite inefficient and can lead to mismatches or different matches than what
+ScanCode Toolkit produces.
 
 This can be remedied by not ignoring the word order, for example by doing a
 different tokenization (longer word token sequences) such as splitting on every
@@ -129,7 +132,7 @@ Another step would be to pre-process the input:
 
 * removing punctuation and squashing extra whitespace before matching.
   ScanCode Toolkit [does this][scancode_issue_4843] and the generated version
-  of the YARA rules does as well
+  of the YARA-X rules does as well
 * extracting comments from source code files (might require some light parsing
   for different programming languages) and only matching on the extracted
   comments. This might not always be useful and would for example miss
@@ -143,7 +146,7 @@ License texts and rules are split into token sequences, after being cleaned
 up a bit. The default is 1 which means that every word will be a separate
 sequence (after filtering very small words). This setting is not an optimal
 setting because it will take a lot of time for scanning: the more strings
-YARA has to match, the slower it gets, and the bigger the rules get (which
+YARA-X has to match, the slower it gets, and the bigger the rules get (which
 has a performance impact).
 
 Because currently all matches are exact matches the bigger the sequence length,
@@ -171,7 +174,7 @@ sys	0m21.314s
 ```
 
 In this case bigger actually is better. The maximum token sequence length is
-40 tokens. This is because for very large token sequences YARA can start to
+40 tokens. This is because for very large token sequences YARA-X can start to
 complain.
 
 By default there is a 1 token overlap between the different strings in the
@@ -183,7 +186,7 @@ at all.
 There is one exception where the token sequence might be one word more than the
 given token sequence, namely when the token sequence is 0 and the very last
 token sequence is a single character. This character will be added to the
-previous token sequence, as a YARA rule with a single character can be a big
+previous token sequence, as a YARA-X rule with a single character can be a big
 performance hit.
 
 ## Caching data
@@ -363,5 +366,5 @@ No. [101298846][101298846].
 [dgconnect]:https://ec.europa.eu/info/departments/communications-networks-content-and-technology_en
 [european_commission]:https://ec.europa.eu
 [horizon_europe]:https://research-and-innovation.ec.europa.eu/funding/funding-opportunities/funding-programmes-and-open-calls/horizon-europe_en
-[yara]:https://virustotal.github.io/yara/
+[yara-x]:https://virustotal.github.io/yara-x/
 [scancode_issue_4843]:https://github.com/aboutcode-org/scancode-toolkit/issues/4843
