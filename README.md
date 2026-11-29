@@ -41,7 +41,7 @@ job in a CI/CD system (for example).
 1. run:
 
 ```console
-$ python generate_yara_rule.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 40 -t 0
+$ python generate_yara_rules.py -i ~/git/scancode-toolkit/src/licensedcode/data/ -o /tmp/rules -g 7dbb3c7ac295a51547735c0107d2252f0dfccaa7 -s 40 -t 0
 ```
 
 or any other token sequence length (a length of 40 is recommended) and the
@@ -283,7 +283,7 @@ Added:
 
 * `scancode`: the Git revision of the version of ScanCode Toolkit the rules were
   extracted from. This is the same value that is passed to
-  `generate_yara_rule.py`.
+  `generate_yara_rules.py`.
 * `token_sequence`: the token sequence length used during matching. This value
   is included for debugging of results, or for verifying if results should be
   reused or invalidated.
