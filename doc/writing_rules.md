@@ -20,6 +20,10 @@ license text, whereas `.LICENSE` is used for the main license text.
 
 ### YAML frontmatter
 
+The YAML frontmatter contains metadata that is relevant for matching. Depending
+on the type (`.RULE` or `.LICENSE`) different metadata is used. The easiest is
+`.RULE`.
+
 ### License text
 
 The actual license text follows the YAML frontmatter. Any so called "required
