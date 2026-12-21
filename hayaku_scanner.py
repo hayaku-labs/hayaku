@@ -607,7 +607,7 @@ def extract_license(scan_queue, input_directory, result_directory, **kwargs):
             except KeyError:
                 file_report['license_detections'] = license_detections
 
-        if misc_matches or False:
+        if misc_matches and False:
             if verbose:
                 print(f"Misc match found for {source_file}")
                 sys.stdout.flush()
